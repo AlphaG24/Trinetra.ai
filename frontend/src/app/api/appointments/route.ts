@@ -21,9 +21,18 @@ function decrypt(text: string) {
   }
 }
 
-async function getTwilioCredentials(supabase: any) {
+async function getTwilioCredentials(supabase: any, organizationId?: string | null, userId?: string | null) {
   try {
-    const { data } = await supabase.from("integrations").select("*").limit(1);
+    if (!organizationId && !userId) {
+      return null;
+    }
+    let query = supabase.from("integrations").select("*");
+    if (organizationId) {
+      query = query.eq("organization_id", organizationId);
+    } else if (userId) {
+      query = query.eq("user_id", userId);
+    }
+    const { data } = await query.limit(1);
     if (data && data.length > 0) {
       const row = data[0];
       const rawToken = row.whatsapp_access_token;
@@ -181,8 +190,12 @@ async function sendAppointmentCustomerNotification({
     }
   }
 
-  // 2. Send WhatsApp via Twilio
-  const twilioCreds = await getTwilioCredentials(appointment.supabase);
+  // 2. Send WhatsApp via Twilio (strictly tenant-scoped)
+  const twilioCreds = await getTwilioCredentials(
+    appointment.supabase,
+    appointment.organization_id,
+    appointment.user_id
+  );
   if (twilioCreds && contactPhone && contactPhone.length >= 10) {
     try {
       const url = `https://api.twilio.com/2010-04-01/Accounts/${twilioCreds.sid}/Messages.json`;

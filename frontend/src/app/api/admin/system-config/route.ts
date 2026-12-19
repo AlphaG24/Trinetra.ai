@@ -1,7 +1,22 @@
 import { createClient } from '@/utils/supabase/server'
 import { createClient as createAdminClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
+import { revalidatePath } from 'next/cache'
 import { invalidateConfigCache } from '@/src/app/api/public/config/route'
+
+async function notifyBackendCacheInvalidation(role: string) {
+  const backendUrl = (process.env.NEXT_PUBLIC_BACKEND_URL || process.env.BACKEND_URL || '').replace(/\/$/, '')
+  if (!backendUrl) return
+  try {
+    await fetch(`${backendUrl}/api/admin/ops/cache/invalidate`, {
+      method: 'POST',
+      headers: { 'x-user-role': role },
+      signal: AbortSignal.timeout(2500),
+    })
+  } catch {
+    // Non-blocking best-effort sync
+  }
+}
 
 // Service role client bypasses RLS — only used after super_admin check
 function getAdminClient() {
@@ -261,6 +276,9 @@ async function handleUpdateConfigs(request: Request) {
       .upsert(upsertRows, { onConflict: 'config_key' })
 
     invalidateConfigCache()
+    revalidatePath('/pricing')
+    revalidatePath('/dashboard')
+    await notifyBackendCacheInvalidation(profile.role)
 
     if (upsertError) {
       console.error('System config upsert failed:', upsertError)
@@ -287,7 +305,7 @@ async function handleUpdateConfigs(request: Request) {
     return NextResponse.json({ success: true, updated_keys: Object.keys(changes) })
   } catch (error: any) {
     console.error('System config route error:', error)
-    return NextResponse.json({ error: error.message || 'Internal Server Error', stack: error.stack }, { status: 500 })
+    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 })
   }
 }
 

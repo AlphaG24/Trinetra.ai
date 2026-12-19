@@ -707,7 +707,7 @@ class IntegrationExecutor:
                 if event_type == "campaign_completed":
                     if slug == "whatsapp":
                         template = (
-                            "📊 *TRINETRA AI* | *Executive Campaign Briefing*\n\n"
+                            "📊 *VAAKRITI AI* | *Executive Campaign Briefing*\n\n"
                             "Hello {{owner_name}},\n"
                             "Your outbound campaign *“{{campaign_name}}”* has completed.\n\n"
                             "━━━━━━━━━━━━━━━━━━━━━━━━\n"
@@ -725,7 +725,7 @@ class IntegrationExecutor:
                         )
                     elif slug == "telegram":
                         template = (
-                            "📊 *TRINETRA AI* | *Executive Campaign Briefing*\n\n"
+                            "📊 *VAAKRITI AI* | *Executive Campaign Briefing*\n\n"
                             "Hello {{owner_name}},\n"
                             "Campaign *“{{campaign_name}}”* has completed.\n\n"
                             "━━━━━━━━━━━━━━━━━━━━━━━━\n"
@@ -767,7 +767,7 @@ class IntegrationExecutor:
                 elif event_type == "lead_captured":
                     if slug == "whatsapp":
                         template = (
-                            "🎯 *TRINETRA AI* | *Qualified Lead Alert*\n\n"
+                            "🎯 *VAAKRITI AI* | *Qualified Lead Alert*\n\n"
                             "A high-intent prospect was just qualified by your AI Agent.\n\n"
                             "━━━━━━━━━━━━━━━━━━━━━━━━\n"
                             "👤 *Prospect Profile*\n"
@@ -785,7 +785,7 @@ class IntegrationExecutor:
                         )
                     elif slug == "telegram":
                         template = (
-                            "🎯 *TRINETRA AI* | *Qualified Lead Alert*\n\n"
+                            "🎯 *VAAKRITI AI* | *Qualified Lead Alert*\n\n"
                             "High-intent lead qualified by AI Agent.\n\n"
                             "━━━━━━━━━━━━━━━━━━━━━━━━\n"
                             "👤 *Prospect:* {{contact_name}} ({{contact_phone}})\n"
@@ -810,7 +810,7 @@ class IntegrationExecutor:
                 elif event_type == "callback_scheduled":
                     if slug == "whatsapp":
                         template = (
-                            "🗓️ *TRINETRA AI* | *Appointment / Callback Scheduled*\n\n"
+                            "🗓️ *VAAKRITI AI* | *Appointment / Callback Scheduled*\n\n"
                             "A prospect has confirmed an appointment with your team.\n\n"
                             "━━━━━━━━━━━━━━━━━━━━━━━━\n"
                             "👤 *Contact:* {{contact_name}} ({{contact_phone}})\n"
@@ -829,7 +829,7 @@ class IntegrationExecutor:
                 elif event_type == "send_to_owner":
                     if slug == "whatsapp":
                         template = (
-                            "🔔 *TRINETRA AI* | *In-Call Lead Details Alert*\n\n"
+                            "🔔 *VAAKRITI AI* | *In-Call Lead Details Alert*\n\n"
                             "Your AI Agent has captured details during a live call:\n\n"
                             "━━━━━━━━━━━━━━━━━━━━━━━━\n"
                             "👤 *Caller:* {{contact_name}} ({{contact_phone}})\n"
@@ -848,7 +848,7 @@ class IntegrationExecutor:
                     # Default call_completed event
                     if slug == "whatsapp":
                         template = (
-                            "📞 *TRINETRA AI* | *Call Briefing*\n\n"
+                            "📞 *VAAKRITI AI* | *Call Briefing*\n\n"
                             "Hello {{contact_name}},\n"
                             "Thank you for speaking with our AI specialist today.\n\n"
                             "━━━━━━━━━━━━━━━━━━━━━━━━\n"

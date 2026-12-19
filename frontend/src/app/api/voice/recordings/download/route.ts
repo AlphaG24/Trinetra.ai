@@ -2,23 +2,56 @@ import { NextRequest, NextResponse } from "next/server";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * Robust audio download handler for Trinetra/Vaakriti recordings.
+ * Supports:
+ * 1. Direct Supabase Storage URLs (.webm, .mp3, .wav)
+ * 2. Proxy URLs (/api/recordings/proxy?url=...)
+ * 3. Twilio recording URLs
+ * 4. Sarvam recordings with proper auth headers
+ */
 export async function GET(request: NextRequest) {
   try {
     const searchParams = request.nextUrl.searchParams;
-    const audioUrl = searchParams.get("url");
-    const customFilename = searchParams.get("filename") || `call_recording_${Date.now()}.wav`;
+    let audioUrl = searchParams.get("url");
+    const customFilename = searchParams.get("filename");
 
     if (!audioUrl) {
       return NextResponse.json({ error: "Missing audio url parameter" }, { status: 400 });
     }
 
-    // Decode url if needed
-    const targetUrl = decodeURIComponent(audioUrl);
+    // Decode url
+    let targetUrl = decodeURIComponent(audioUrl).trim();
+
+    // Unwrap nested proxy URLs if passed (e.g. /api/recordings/proxy?url=https%3A%2F%2F...)
+    if (targetUrl.includes("/api/recordings/proxy")) {
+      try {
+        const dummyBase = "http://localhost:3000";
+        const parsedProxy = new URL(targetUrl.startsWith("/") ? `${dummyBase}${targetUrl}` : targetUrl);
+        const nestedUrl = parsedProxy.searchParams.get("url");
+        if (nestedUrl) {
+          targetUrl = decodeURIComponent(nestedUrl).trim();
+        }
+      } catch (err) {
+        console.warn("[Audio Download] Could not unwrap proxy URL:", err);
+      }
+    }
+
+    // If targetUrl is still a relative path, resolve it against current request origin
+    if (targetUrl.startsWith("/")) {
+      targetUrl = `${request.nextUrl.origin}${targetUrl}`;
+    }
 
     let fetchUrl = targetUrl;
     const headers: Record<string, string> = {
       "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     };
+
+    // Forward range header if present for partial content resumption
+    const rangeHeader = request.headers.get("range");
+    if (rangeHeader) {
+      headers["Range"] = rangeHeader;
+    }
 
     // Handle Sarvam Voice Agent Audio Recordings
     if (targetUrl.includes("sarvam.ai")) {
@@ -30,7 +63,6 @@ export async function GET(request: NextRequest) {
         headers["X-API-Key"] = sarvamKey;
       }
 
-      // If it's an indus.sarvam.ai/media signed link or analytics URL, parse parameters and use the stable recordings API
       try {
         const parsedUrl = new URL(targetUrl);
         const orgId = parsedUrl.searchParams.get("org_id");
@@ -47,50 +79,84 @@ export async function GET(request: NextRequest) {
     }
 
     // Fetch the audio stream from upstream
-    const upstreamRes = await fetch(fetchUrl, { headers });
+    let upstreamRes = await fetch(fetchUrl, { headers });
+
+    // Fallback if transformed URL failed
+    if (!upstreamRes.ok && fetchUrl !== targetUrl) {
+      console.warn(`[Audio Download] Fetch to ${fetchUrl} failed (${upstreamRes.status}), trying original ${targetUrl}`);
+      upstreamRes = await fetch(targetUrl, { headers });
+    }
 
     if (!upstreamRes.ok) {
-      console.warn(`[Audio Download] Upstream fetch to ${fetchUrl} failed with status ${upstreamRes.status}`);
-      // Fallback: if transformed URL failed, try original URL
-      if (fetchUrl !== targetUrl) {
-        const fallbackRes = await fetch(targetUrl, { headers });
-        if (fallbackRes.ok) {
-          const fbContentType = fallbackRes.headers.get("content-type") || "audio/wav";
-          const fbBuffer = await fallbackRes.arrayBuffer();
-          return new NextResponse(fbBuffer, {
-            status: 200,
-            headers: {
-              "Content-Type": fbContentType,
-              "Content-Disposition": `attachment; filename="${customFilename}"`,
-              "Content-Length": fbBuffer.byteLength.toString(),
-              "Accept-Ranges": "bytes",
-              "Cache-Control": "public, max-age=31536000, immutable"
-            }
-          });
-        }
-      }
-
+      console.error(`[Audio Download] Upstream fetch failed with status ${upstreamRes.status} for ${fetchUrl}`);
       return NextResponse.json(
-        { error: `Upstream provider returned ${upstreamRes.status}` },
+        { error: `Upstream recording server returned status ${upstreamRes.status}` },
         { status: upstreamRes.status }
       );
     }
 
-    const contentType = upstreamRes.headers.get("content-type") || "audio/wav";
-    const audioBuffer = await upstreamRes.arrayBuffer();
+    // Determine correct Content-Type and extension
+    let upstreamContentType = upstreamRes.headers.get("content-type") || "";
+    let effectiveExt = "wav";
 
-    return new NextResponse(audioBuffer, {
-      status: 200,
-      headers: {
-        "Content-Type": contentType,
-        "Content-Disposition": `attachment; filename="${customFilename}"`,
-        "Content-Length": audioBuffer.byteLength.toString(),
-        "Accept-Ranges": "bytes",
-        "Cache-Control": "public, max-age=31536000, immutable"
-      }
+    if (
+      upstreamContentType.includes("audio/webm") || 
+      targetUrl.includes(".webm") || 
+      fetchUrl.includes(".webm")
+    ) {
+      upstreamContentType = "audio/webm";
+      effectiveExt = "webm";
+    } else if (
+      upstreamContentType.includes("audio/mpeg") || 
+      upstreamContentType.includes("audio/mp3") || 
+      targetUrl.includes(".mp3")
+    ) {
+      upstreamContentType = "audio/mpeg";
+      effectiveExt = "mp3";
+    } else if (
+      upstreamContentType.includes("audio/wav") || 
+      upstreamContentType.includes("audio/x-wav") || 
+      targetUrl.includes(".wav")
+    ) {
+      upstreamContentType = "audio/wav";
+      effectiveExt = "wav";
+    } else if (!upstreamContentType) {
+      upstreamContentType = "audio/webm";
+      effectiveExt = "webm";
+    }
+
+    // Build clean download filename
+    let finalFilename = customFilename || `call_recording_${Date.now()}.${effectiveExt}`;
+    // Ensure filename extension matches detected audio type if standard
+    if (finalFilename.endsWith(".wav") && effectiveExt === "webm") {
+      finalFilename = finalFilename.replace(/\.wav$/i, ".webm");
+    } else if (finalFilename.endsWith(".wav") && effectiveExt === "mp3") {
+      finalFilename = finalFilename.replace(/\.wav$/i, ".mp3");
+    }
+
+    const responseHeaders = new Headers();
+    responseHeaders.set("Content-Type", upstreamContentType);
+    responseHeaders.set("Content-Disposition", `attachment; filename="${finalFilename}"`);
+    responseHeaders.set("Accept-Ranges", "bytes");
+    responseHeaders.set("Cache-Control", "public, max-age=86400, immutable");
+
+    const contentLength = upstreamRes.headers.get("content-length");
+    if (contentLength) {
+      responseHeaders.set("Content-Length", contentLength);
+    }
+
+    const contentRange = upstreamRes.headers.get("content-range");
+    if (contentRange) {
+      responseHeaders.set("Content-Range", contentRange);
+    }
+
+    // Stream the body directly for high performance and low memory overhead
+    return new NextResponse(upstreamRes.body, {
+      status: upstreamRes.status,
+      headers: responseHeaders,
     });
   } catch (err: any) {
-    console.error("[Audio Download Proxy Error]", err);
+    console.error("[Audio Download Exception]:", err);
     return NextResponse.json({ error: err.message || "Failed to download audio" }, { status: 500 });
   }
 }

@@ -25,6 +25,7 @@ interface ToolDetailClientProps {
     description: string | null
     type: string
     icon_url: string | null
+    status?: string | null
     is_active: boolean
     demo_limit_config: any
     marketplace_metadata: any
@@ -42,6 +43,9 @@ export function ToolDetailClient({ tool, profile, config, agents }: ToolDetailCl
   const [blockedMessage, setBlockedMessage] = useState<string | null>(null)
   const [industryTemplate, setIndustryTemplate] = useState('')
   const [activeTab, setActiveTab] = useState<'workflow' | 'features' | 'cases' | 'faq'>('workflow')
+
+  const toolStatus = String(tool.status || (tool.is_active ? 'live' : 'coming_soon')).toLowerCase()
+  const isToolAvailable = tool.is_active !== false && !['coming_soon', 'in_development'].includes(toolStatus) && !['ocr', 'finance'].includes(String(tool.type || '').toLowerCase())
 
   const meta = tool.marketplace_metadata || {}
   const tagline = meta.tagline || tool.description || 'Pre-configured autonomous AI voice agent with intelligent reasoning and calendar automation.'
@@ -122,6 +126,10 @@ export function ToolDetailClient({ tool, profile, config, agents }: ToolDetailCl
 
   // Start Free Demo Logic
   const handleStartDemo = async () => {
+    if (!isToolAvailable) {
+      toast.error(`${tool.name} is currently in development and disabled for deployment.`)
+      return
+    }
     if (!profile) {
       router.push(`/login?redirect=${encodeURIComponent(`/dashboard/marketplace/${tool.slug}`)}`)
       return
@@ -174,6 +182,10 @@ export function ToolDetailClient({ tool, profile, config, agents }: ToolDetailCl
 
   // Start Trial Logic
   const handleStartTrial = async () => {
+    if (!isToolAvailable) {
+      toast.error(`${tool.name} is currently in development and disabled for deployment.`)
+      return
+    }
     if (!profile) {
       router.push(`/login?redirect=${encodeURIComponent(`/dashboard/marketplace/${tool.slug}`)}`)
       return
@@ -209,10 +221,17 @@ export function ToolDetailClient({ tool, profile, config, agents }: ToolDetailCl
 
         {/* Global capabilities ticker */}
         <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
-          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-bold">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
-            <span>OPERATIONAL</span>
-          </div>
+          {isToolAvailable ? (
+            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-bold">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
+              <span>OPERATIONAL</span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/25 text-amber-600 dark:text-amber-400 font-bold">
+              <Lock className="w-3 h-3" />
+              <span>{toolStatus === 'in_development' ? 'IN DEVELOPMENT' : 'COMING SOON'}</span>
+            </div>
+          )}
           <div className="hidden lg:flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-100 dark:bg-white/5 border border-zinc-200 dark:border-white/10 text-zinc-700 dark:text-zinc-300 font-bold">
             <Calendar className="w-3 h-3" />
             <span>Cal.com Synced</span>
@@ -235,13 +254,13 @@ export function ToolDetailClient({ tool, profile, config, agents }: ToolDetailCl
             </span>
           )}
 
-          {tool.is_active ? (
+          {isToolAvailable ? (
             <span className="px-3 py-1 text-[10px] font-black uppercase tracking-widest bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/25 rounded-lg font-mono">
               READY TO DEPLOY
             </span>
           ) : (
-            <span className="px-3 py-1 text-[10px] font-black uppercase tracking-widest bg-zinc-100 dark:bg-white/10 text-zinc-800 dark:text-zinc-300 border border-zinc-200 dark:border-white/15 rounded-lg font-mono">
-              READY TO CONFIGURE
+            <span className="px-3 py-1 text-[10px] font-black uppercase tracking-widest bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25 rounded-lg font-mono">
+              COMING SOON — DISABLED
             </span>
           )}
         </div>
@@ -555,34 +574,49 @@ export function ToolDetailClient({ tool, profile, config, agents }: ToolDetailCl
             </div>
 
             {/* Dual CTA Buttons */}
-            <div className="space-y-3 pt-2">
-              <button
-                onClick={handleStartTrial}
-                disabled={demoLoading || trialLoading}
-                className="btn-luxury-animated group w-full flex items-center justify-center gap-2 py-3.5 px-6 rounded-xl font-bold text-xs uppercase tracking-widest transition-all disabled:opacity-50 cursor-pointer shadow-lg hover:scale-[1.01]"
-              >
-                {trialLoading ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-white" />
-                ) : (
-                  <>
-                    <span className="font-extrabold tracking-widest text-white">Start 7-Day Trial (₹{trialPrice.toFixed(0)})</span>
-                    <span className="text-zinc-400 group-hover:text-white group-hover:translate-x-0.5 transition-all duration-200">→</span>
-                  </>
-                )}
-              </button>
+            {!isToolAvailable ? (
+              <div className="space-y-3 pt-2">
+                <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-700 dark:text-amber-300 font-medium leading-relaxed">
+                  {tool.name} is currently in development and disabled for deployment. Check back soon or explore our live Voice AI agents.
+                </div>
+                <button
+                  disabled
+                  className="w-full flex items-center justify-center gap-2 py-3.5 px-6 rounded-xl border border-zinc-300 dark:border-white/10 bg-zinc-100 dark:bg-zinc-900 text-zinc-400 dark:text-zinc-500 font-bold text-xs uppercase tracking-widest cursor-not-allowed opacity-70"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>Coming Soon (Disabled)</span>
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3 pt-2">
+                <button
+                  onClick={handleStartTrial}
+                  disabled={demoLoading || trialLoading}
+                  className="btn-luxury-animated group w-full flex items-center justify-center gap-2 py-3.5 px-6 rounded-xl font-bold text-xs uppercase tracking-widest transition-all disabled:opacity-50 cursor-pointer shadow-lg hover:scale-[1.01]"
+                >
+                  {trialLoading ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-white" />
+                  ) : (
+                    <>
+                      <span className="font-extrabold tracking-widest text-white">Start 7-Day Trial (₹{trialPrice.toFixed(0)})</span>
+                      <span className="text-zinc-400 group-hover:text-white group-hover:translate-x-0.5 transition-all duration-200">→</span>
+                    </>
+                  )}
+                </button>
 
-              <button
-                onClick={handleStartDemo}
-                disabled={demoLoading || trialLoading}
-                className="w-full flex items-center justify-center gap-2 py-3.5 px-6 rounded-xl border border-zinc-300 dark:border-white/15 bg-zinc-100/90 hover:bg-zinc-200 dark:bg-zinc-900/90 dark:hover:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-bold text-xs uppercase tracking-wider transition-all disabled:opacity-50 cursor-pointer shadow-sm"
-              >
-                {demoLoading ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-zinc-800 dark:text-zinc-200" />
-                ) : (
-                  <span>Try Free Browser Demo ({freeDemoMinsLimit} Mins)</span>
-                )}
-              </button>
-            </div>
+                <button
+                  onClick={handleStartDemo}
+                  disabled={demoLoading || trialLoading}
+                  className="w-full flex items-center justify-center gap-2 py-3.5 px-6 rounded-xl border border-zinc-300 dark:border-white/15 bg-zinc-100/90 hover:bg-zinc-200 dark:bg-zinc-900/90 dark:hover:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-bold text-xs uppercase tracking-wider transition-all disabled:opacity-50 cursor-pointer shadow-sm"
+                >
+                  {demoLoading ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-zinc-800 dark:text-zinc-200" />
+                  ) : (
+                    <span>Try Free Browser Demo ({freeDemoMinsLimit} Mins)</span>
+                  )}
+                </button>
+              </div>
+            )}
 
             {/* Trust Badges */}
             <div className="pt-4 border-t border-zinc-100 dark:border-white/5 flex items-center justify-between text-[11px] text-zinc-600 dark:text-zinc-400">

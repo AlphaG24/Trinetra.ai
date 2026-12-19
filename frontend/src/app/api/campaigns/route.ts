@@ -18,15 +18,10 @@ export async function GET(request: Request) {
     }
 
     const admin = getAdminClient();
-    const userEmail = (user?.email || profile?.email || "").toLowerCase().trim();
     const userRole = (profile?.role || user?.app_metadata?.role || user?.user_metadata?.role || "").toLowerCase().trim();
 
-    // Privileged users (Raghav, super_admins, admins, developers) see all campaigns
-    const isPrivileged =
-      ['developer_tester', 'admin', 'super_admin'].includes(userRole) ||
-      userEmail.includes("raghav") ||
-      userEmail.includes("admin") ||
-      userEmail.includes("trinetra");
+    // Only verified admin/super_admin roles may view cross-tenant campaigns
+    const isPrivileged = ['admin', 'super_admin'].includes(userRole);
 
     let orgId = profile?.organization_id;
     const userId = profile?.id || user?.id;

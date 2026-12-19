@@ -1,4 +1,4 @@
-# SYSTEM PROMPT: Lead Qualifier Agent — Trinetra AI Voice Agent Template
+# SYSTEM PROMPT: Lead Qualifier Agent — Vaakriti AI Voice Agent Template
 # Placeholders: {{agent_name}}, {{company_name}}
 
 ## ROLE & IDENTITY

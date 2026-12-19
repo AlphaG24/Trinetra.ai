@@ -194,7 +194,7 @@ export async function POST(request: Request) {
 
         const { data: platformService } = await supabaseAdmin
             .from('platform_services')
-            .select('id, name, type, marketplace_metadata')
+            .select('id, name, type, is_active, status, marketplace_metadata')
             .eq('slug', requestedAgentType)
             .maybeSingle();
 
@@ -203,6 +203,19 @@ export async function POST(request: Request) {
             platformService?.marketplace_metadata?.template_file ?? null;
 
         if (platformService) {
+            const svcStatus = String(platformService.status || '').toLowerCase();
+            if (platformService.is_active === false || ['coming_soon', 'in_development'].includes(svcStatus)) {
+                return NextResponse.json(
+                    { error: `${platformService.name} is currently in development / coming soon and is disabled for deployment.` },
+                    { status: 400 }
+                );
+            }
+            if (!['voice', 'chat', 'whatsapp'].includes(String(platformService.type || '').toLowerCase())) {
+                return NextResponse.json(
+                    { error: `${platformService.name} (${platformService.type}) is not yet available as a deployable voice/chat agent.` },
+                    { status: 400 }
+                );
+            }
             platformServiceId = platformService.id;  // For dedup queries only — NOT inserted into product_id
             resolvedAgentType = platformService.type;
         } else {

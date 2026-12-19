@@ -91,7 +91,16 @@ export function CustomerDatabaseClient() {
   const fetchCustomers = async (forceRefresh = false) => {
     try {
       setLoading(true)
-      const res = await fetch(`/api/customers${forceRefresh ? '?refresh=true' : ''}`)
+      const supabase = createClient()
+      const { data: { session } } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }))
+      const headers: Record<string, string> = {}
+      if (session?.access_token) {
+        headers['Authorization'] = `Bearer ${session.access_token}`
+      }
+      const res = await fetch(`/api/customers${forceRefresh ? '?refresh=true' : ''}`, {
+        headers,
+        credentials: 'include',
+      })
       if (!res.ok) throw new Error(await res.text())
       const data = await res.json()
       

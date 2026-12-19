@@ -86,7 +86,8 @@ export async function GET() {
     }
 
     const userEmail = (user.email || '').toLowerCase().trim()
-    const isSuperAdminByEmail = userEmail === 'raghav00424@gmail.com' || userEmail === 'raghav@trinetra.ai' || (process.env.NEXT_PUBLIC_ADMIN_EMAILS || '').includes(userEmail)
+    const adminEmailsEnv = (process.env.NEXT_PUBLIC_ADMIN_EMAILS || '').split(',').map(e => e.trim().toLowerCase()).filter(Boolean)
+    const isSuperAdminByEmail = adminEmailsEnv.includes(userEmail)
     const metaRole = (user.app_metadata?.role || user.user_metadata?.role || '').toLowerCase().trim()
     const isSuperAdmin = profile?.role === 'super_admin' || isSuperAdminByEmail || metaRole === 'super_admin'
 
@@ -109,19 +110,18 @@ export async function GET() {
       if (metaName && !isPlaceholder(metaName)) {
         resolvedFullName = metaName
       } else {
-        resolvedFullName = 'Raghav'
+        resolvedFullName = 'User'
       }
     }
 
-    // Default primary org for founder / super admin fleet
-    const PRIMARY_TRINETRA_ORG = '871e8dc2-b744-4562-bead-6fa1df719376'
+    const PRIMARY_PLATFORM_ORG = process.env.PRIMARY_PLATFORM_ORG_ID || ''
 
     let effectiveOrgId = profile?.organization_id
     if (!effectiveOrgId) {
-      if (isSuperAdmin) {
-        effectiveOrgId = PRIMARY_TRINETRA_ORG
+      if (isSuperAdmin && PRIMARY_PLATFORM_ORG) {
+        effectiveOrgId = PRIMARY_PLATFORM_ORG
       } else {
-        // Auto-provision or assign company organization for user
+        // Auto-provision an isolated organization for this user (NEVER fall back to another tenant's org)
         try {
           const { data: newOrg } = await admin
             .from('organizations')
@@ -132,8 +132,7 @@ export async function GET() {
             effectiveOrgId = newOrg.id
           }
         } catch (orgErr) {
-          console.warn('[/api/profiles GET] Could not create new org, using fallback:', orgErr)
-          effectiveOrgId = PRIMARY_TRINETRA_ORG
+          console.error('[/api/profiles GET] Could not create isolated org for user:', orgErr)
         }
       }
 
@@ -150,7 +149,7 @@ export async function GET() {
       const fallbackProfile = {
         id: user.id,
         email: user.email,
-        full_name: resolvedFullName || (isSuperAdmin ? 'Raghav Thakur' : 'User'),
+        full_name: resolvedFullName || 'User',
         role: isSuperAdmin ? 'super_admin' : 'client',
         plan_tier: isSuperAdmin ? 'enterprise' : 'trial',
         organization_id: effectiveOrgId,

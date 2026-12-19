@@ -218,6 +218,33 @@ class WhatsAppReceiptVerifier:
         )
 
     @classmethod
+    async def get_tenant_whatsapp_config(
+        cls,
+        business_id: Optional[str] = None,
+        organization_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Resolve per-tenant WhatsApp/Twilio credentials from integrations (never rely solely on global env)."""
+        if not business_id and not organization_id:
+            return {}
+        try:
+            q = supabase_admin.table("integrations").select("*").eq("is_active", True)
+            if organization_id:
+                q = q.eq("organization_id", organization_id)
+            elif business_id:
+                q = q.eq("user_id", business_id)
+            res = await asyncio.to_thread(q.limit(5).execute)
+            for row in (res.data or []):
+                slug = str(row.get("slug") or row.get("provider") or "").lower()
+                if slug in ("whatsapp", "twilio", "meta_whatsapp") or row.get("whatsapp_access_token"):
+                    cfg = dict(row.get("config") or {})
+                    if row.get("whatsapp_access_token") and "whatsapp_access_token" not in cfg:
+                        cfg["whatsapp_access_token"] = row.get("whatsapp_access_token")
+                    return cfg
+        except Exception as e:
+            logger.debug(f"[WhatsAppReceiptVerifier] Tenant WhatsApp config lookup note: {e}")
+        return {}
+
+    @classmethod
     async def reconcile_and_confirm(
         cls,
         caller_phone: str,
@@ -225,9 +252,9 @@ class WhatsAppReceiptVerifier:
         proof_media_url: Optional[str] = None
     ) -> Dict[str, Any]:
         """
-        Reconciles verified payment with the caller's open deals in revenue_events.
-        Marks deal as won, dispatches instant WhatsApp confirmation to caller,
-        and alerts the business owner.
+        Records unverified payment proof against the caller's open deal in revenue_events
+        and routes it for MANDATORY OWNER VERIFICATION (never auto-confirms deals via AI/OCR).
+        Dispatches an 'under review' acknowledgment to the caller and owner verification links.
         """
         if not caller_phone:
             return {"status": "error", "message": "Missing caller phone number"}
@@ -239,7 +266,6 @@ class WhatsAppReceiptVerifier:
         # 1. Search revenue_events for open deals with matching phone
         matched_event = None
         try:
-            # Query open revenue events
             res = await asyncio.to_thread(
                 supabase_admin.table("revenue_events")
                 .select("*")
@@ -259,32 +285,25 @@ class WhatsAppReceiptVerifier:
         except Exception as q_err:
             logger.error(f"[WhatsAppReceiptVerifier] Query revenue_events error: {q_err}")
 
-        # 2. Confirm Deal if matched
+        # 2. Record payment claim as PENDING OWNER VERIFICATION (never auto-confirm via AI/OCR)
         reconciliation_status = "unmatched_deal"
-        confirmed_amount = verification.amount_paid or 0.0
+        claimed_amount = verification.amount_paid or 0.0
         business_id = matched_event.get("business_id") if matched_event else None
+        organization_id = matched_event.get("organization_id") if matched_event else None
         event_id = matched_event.get("id") if matched_event else None
 
-        if matched_event and verification.is_verified:
+        if matched_event:
             try:
-                # Use quoted amount as fallback if vision didn't catch numeric amount
-                if not confirmed_amount and matched_event.get("quoted_amount"):
-                    confirmed_amount = float(matched_event["quoted_amount"])
+                if not claimed_amount and matched_event.get("quoted_amount"):
+                    claimed_amount = float(matched_event["quoted_amount"])
 
-                await RevenueService.confirm_deal(
-                    event_id=event_id,
-                    business_id=business_id,
-                    deal_status="won",
-                    won_amount=confirmed_amount,
-                    confirmed_by="whatsapp_bot",
-                    actor_name="Vaakriti WhatsApp Bot"
-                )
-
-                # Update metadata with UTR and verification proof
-                existing_meta = matched_event.get("metadata") or {}
+                existing_meta = dict(matched_event.get("metadata") or {})
+                existing_meta["payment_claim_status"] = "pending_owner_verification"
+                existing_meta["claimed_amount"] = claimed_amount
                 existing_meta["utr_number"] = verification.utr_number
-                existing_meta["payment_verified_at"] = datetime.now(timezone.utc).isoformat()
-                existing_meta["payment_channel"] = "whatsapp_vision_bot"
+                existing_meta["payment_proof_received_at"] = datetime.now(timezone.utc).isoformat()
+                existing_meta["payment_channel"] = "whatsapp_proof_submission"
+                existing_meta["ocr_verified_flag"] = bool(verification.is_verified)
                 if proof_media_url:
                     existing_meta["payment_proof_url"] = proof_media_url
 
@@ -295,61 +314,79 @@ class WhatsAppReceiptVerifier:
                     .execute
                 )
 
-                reconciliation_status = "reconciled_won"
-                logger.info(f"[WhatsAppReceiptVerifier] Reconciled deal {event_id} as WON for caller {caller_phone}. UTR: {verification.utr_number}")
+                reconciliation_status = "pending_owner_verification"
+                logger.info(
+                    f"[WhatsAppReceiptVerifier] Recorded payment proof for deal {event_id} "
+                    f"(pending owner verification). UTR: {verification.utr_number}"
+                )
             except Exception as conf_err:
-                logger.error(f"[WhatsAppReceiptVerifier] Error confirming deal: {conf_err}")
-                reconciliation_status = "confirmation_failed"
+                logger.error(f"[WhatsAppReceiptVerifier] Error recording payment proof: {conf_err}")
+                reconciliation_status = "proof_logging_failed"
 
-        # 3. Dispatch Instant WhatsApp Confirmation to Caller
+        # 3. Dispatch 'Under Review' WhatsApp acknowledgment using TENANT'S WhatsApp config
         dest_phone = caller_phone if caller_phone.startswith("+") else ("+91" + last_10)
-        formatted_amount = f"₹{confirmed_amount:,.2f}" if confirmed_amount else "your payment"
-        utr_display = f"(UTR / Ref: *{verification.utr_number}*)" if verification.utr_number else ""
+        formatted_amount = f"₹{claimed_amount:,.2f}" if claimed_amount else "your payment"
+        utr_display = f" (UTR / Ref: *{verification.utr_number}*)" if verification.utr_number else ""
 
-        if verification.is_verified:
-            reply_text = (
-                f"Namaste! 🙏\n\n"
-                f"Aapka *{formatted_amount}* ka payment successfully verify ho gaya hai! {utr_display}\n\n"
-                f"✅ *Aapka order / appointment confirm ho gaya hai.*\n"
-                f"Hamari team jald hi aapse aage ki details share karegi. Thank you for choosing us!"
-            )
-        else:
-            reply_text = (
-                f"Namaste! 🙏\n\n"
-                f"Aapka payment message/screenshot receive ho gaya hai. Hamari billing desk ise verify kar rahi hai.\n"
-                f"Confirmation message aapko thodi der mein bhej diya jayega."
-            )
+        reply_text = (
+            f"Namaste! 🙏\n\n"
+            f"Aapka {formatted_amount} ka payment proof{utr_display} receive ho gaya hai aur *owner verification ke liye bhej diya gaya hai*.\n\n"
+            f"⏳ *Status: Under Review*\n"
+            f"Owner ke bank/UPI se verify karne ke baad aapko official confirmation aur receipt/invoice bhej diya jayega."
+        )
+
+        tenant_wa_config = await cls.get_tenant_whatsapp_config(
+            business_id=business_id,
+            organization_id=organization_id,
+        )
 
         try:
             executor = IntegrationExecutor()
             await executor._send_whatsapp(
-                config={},
+                config=tenant_wa_config,
                 message=reply_text,
-                data={"contact_phone": dest_phone, "whatsapp_opt_in": True, "event_type": "payment_receipt_acknowledgment"}
+                data={
+                    "contact_phone": dest_phone,
+                    "whatsapp_opt_in": True,
+                    "user_id": business_id,
+                    "organization_id": organization_id,
+                    "event_type": "payment_receipt_under_review",
+                }
             )
         except Exception as wa_err:
             logger.warning(f"[WhatsAppReceiptVerifier] Failed sending WhatsApp ack to {dest_phone}: {wa_err}")
 
-        # 4. Notify Business Owner
-        if business_id and verification.is_verified:
+        # 4. Alert Business Owner with 1-click Verify & Confirm action links
+        if business_id:
             try:
-                alert_title = "Payment Verified via WhatsApp"
+                app_base = os.getenv("NEXT_PUBLIC_APP_URL", "https://vaakriti.com").rstrip("/")
+                won_token = RevenueService.generate_action_token(event_id, business_id, "won") if event_id else ""
+                lost_token = RevenueService.generate_action_token(event_id, business_id, "lost") if event_id else ""
+                verify_links = ""
+                if won_token:
+                    verify_links = (
+                        f"\n\n👉 Verify & Confirm Deal: {app_base}/api/revenue/action?token={won_token}"
+                        f"\n❌ Reject / Mark Lost: {app_base}/api/revenue/action?token={lost_token}"
+                    )
+
+                alert_title = "Payment Proof Received — Verification Required"
                 alert_msg = (
-                    f"Received {formatted_amount} from {dest_phone}. "
-                    f"UTR: {verification.utr_number or 'Extracted via Vision'}. "
-                    f"Deal #{event_id[:8] if event_id else ''} automatically marked as WON."
+                    f"Caller {dest_phone} submitted payment proof for {formatted_amount}. "
+                    f"UTR: {verification.utr_number or 'N/A'}. "
+                    f"Please verify in your bank/UPI app before confirming.{verify_links}"
                 )
                 await NotificationService.dispatch(
                     user_id=business_id,
-                    event_type="payment_received",
+                    event_type="payment_verification_required",
                     title=alert_title,
                     message=alert_msg,
                     payload={
                         "event_id": event_id,
                         "caller_phone": dest_phone,
                         "utr_number": verification.utr_number,
-                        "amount": confirmed_amount,
-                        "reconciliation_status": reconciliation_status
+                        "amount": claimed_amount,
+                        "reconciliation_status": reconciliation_status,
+                        "requires_owner_verification": True,
                     }
                 )
             except Exception as notif_err:
@@ -360,8 +397,9 @@ class WhatsAppReceiptVerifier:
             "reconciliation_status": reconciliation_status,
             "event_id": event_id,
             "caller_phone": dest_phone,
-            "amount_paid": confirmed_amount,
+            "amount_paid": claimed_amount,
             "utr_number": verification.utr_number,
-            "is_verified": verification.is_verified
+            "is_verified": False,  # Never auto-verified by AI; requires owner confirmation
+            "requires_owner_verification": True,
         }
 

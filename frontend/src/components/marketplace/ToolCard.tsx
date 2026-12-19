@@ -24,6 +24,7 @@ interface ToolCardProps {
     description: string | null
     type: string
     icon_url: string | null
+    status?: string | null
     is_active: boolean
     marketplace_metadata: any
   }
@@ -35,6 +36,8 @@ export function ToolCard({ tool }: ToolCardProps) {
   const meta = tool.marketplace_metadata || {}
   const tagline = meta.tagline || tool.description || 'Pre-configured AI agent.'
   const truncatedTagline = tagline.length > 80 ? tagline.slice(0, 80) + '...' : tagline
+  const toolStatus = String(tool.status || (tool.is_active ? 'live' : 'coming_soon')).toLowerCase()
+  const isToolLive = tool.is_active !== false && !['coming_soon', 'in_development'].includes(toolStatus) && !['ocr', 'finance'].includes(String(tool.type || '').toLowerCase())
 
   const startingPrice = meta.starting_price || (meta.pricing_tiers?.[0]?.price)
 
@@ -69,12 +72,12 @@ export function ToolCard({ tool }: ToolCardProps) {
         </div>
 
         {/* Status Badge */}
-        {tool.is_active ? (
+        {isToolLive ? (
           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider bg-[var(--primary-bg)] text-[var(--heading)] border border-[var(--border)]">
             Live
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider bg-[var(--background)] text-[var(--muted)] border border-[var(--border)]">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25">
             Coming Soon
           </span>
         )}

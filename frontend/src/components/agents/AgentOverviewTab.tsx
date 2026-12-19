@@ -878,7 +878,7 @@ export function AgentOverviewTab({
             <div className="space-y-6">
               <div>
                 <h3 className="text-lg font-bold text-[var(--heading)] font-display flex items-center gap-2">
-                  <PhoneCall className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                  <PhoneCall className="w-5 h-5 text-zinc-900 dark:text-white" />
                   Browser Call Sandbox: {agent.agent_name}
                 </h3>
                 <p className="text-xs text-[var(--muted)] mt-1">
@@ -898,7 +898,7 @@ export function AgentOverviewTab({
                   )}
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className={`text-xs font-mono font-bold ${remainingSeconds < 120 ? 'text-amber-500 animate-pulse' : 'text-blue-600 dark:text-blue-400'}`}>
+                  <span className={`text-xs font-mono font-bold ${remainingSeconds < 120 ? 'text-amber-500 animate-pulse' : 'text-zinc-900 dark:text-white'}`}>
                     {formatTime(remainingSeconds)}
                   </span>
                   <span className="text-[10px] text-[var(--muted)] font-mono">
@@ -921,7 +921,7 @@ export function AgentOverviewTab({
                     <>
                       <button
                         onClick={handleStartCall}
-                        className="w-16 h-16 rounded-full bg-[var(--primary-bg)] text-[var(--heading)] hover:bg-[var(--hover-bg)] flex items-center justify-center transition-all duration-305 shadow-md border border-[var(--border)] active:scale-[0.95] cursor-pointer"
+                        className="w-16 h-16 rounded-full bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-100 dark:text-zinc-950 flex items-center justify-center transition-all duration-305 shadow-md border border-transparent active:scale-[0.95] cursor-pointer"
                       >
                         <Mic className="w-6 h-6" />
                       </button>
@@ -936,8 +936,8 @@ export function AgentOverviewTab({
 
                   {connectionState === 'connecting' && (
                     <div className="flex flex-col items-center justify-center gap-2.5">
-                      <div className="w-16 h-16 rounded-full bg-[var(--card-bg)] border border-[var(--border)] flex items-center justify-center shadow-sm">
-                        <Loader2 className="w-6 h-6 text-indigo-500 animate-spin" />
+                      <div className="w-16 h-16 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 border border-transparent flex items-center justify-center shadow-sm">
+                        <Loader2 className="w-6 h-6 animate-spin" />
                       </div>
                       <div className="text-center">
                         <span className="text-xs font-semibold text-[var(--heading)]">Connecting...</span>
@@ -967,10 +967,10 @@ export function AgentOverviewTab({
                         </div>
                         <button
                           onClick={toggleMute}
-                          className={`text-[9px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border cursor-pointer ${
+                          className={`text-[9px] font-bold uppercase tracking-wider px-3 py-1 rounded-full border transition-all cursor-pointer ${
                             isMuted 
                               ? 'bg-amber-500/10 border-amber-500/20 text-amber-500' 
-                              : 'bg-[var(--background)] border-[var(--border)] text-[var(--body)] hover:text-[var(--heading)]'
+                              : 'bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-100 dark:text-zinc-950 border-transparent shadow-xs'
                           }`}
                         >
                           {isMuted ? 'Unmute Mic' : 'Mute Mic'}
@@ -989,7 +989,7 @@ export function AgentOverviewTab({
                         <p className="text-[10px] text-[var(--muted)] mt-0.5">Session logs synced.</p>
                         <button
                           onClick={handleStartCall}
-                          className="mt-2 text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-lg bg-[var(--primary-bg)] text-[var(--heading)] hover:bg-[var(--hover-bg)] border border-[var(--border)] transition-all cursor-pointer"
+                          className="mt-2 text-[10px] font-bold uppercase tracking-wider px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-100 dark:text-zinc-950 border border-transparent transition-all shadow-sm active:scale-95 cursor-pointer"
                         >
                           Start New Call
                         </button>
@@ -1013,13 +1013,13 @@ export function AgentOverviewTab({
                 {/* Live Transcripts (Right 3 cols) */}
                 <div className="md:col-span-3 bg-[var(--background)]/20 border border-[var(--border)] rounded-2xl p-5 flex flex-col gap-3 h-[200px]">
                   <h4 className="text-[10px] uppercase tracking-widest font-montserrat font-bold text-[var(--heading)] flex items-center gap-1.5 border-b border-[var(--border)] pb-2">
-                    <MessageSquare className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                    <MessageSquare className="w-3.5 h-3.5 text-zinc-900 dark:text-white" />
                     Live Conversation Feed
                   </h4>
                   <div className="flex-1 overflow-y-auto space-y-2 pr-1 scrollbar-thin scrollbar-thumb-zinc-800 scrollbar-track-transparent">
                     {(connectionState === 'connecting' || (connectionState === 'active' && transcripts.length === 0)) ? (
                       <div className="flex flex-col items-center justify-center py-12 gap-2.5 text-center">
-                        <Loader2 className="w-5 h-5 text-indigo-500 animate-spin" />
+                        <Loader2 className="w-5 h-5 text-zinc-900 dark:text-white animate-spin" />
                         <span className="text-xs text-[var(--muted)]">
                           {connectionState === 'connecting' ? 'Connecting to voice agent...' : 'Agent ready. Start speaking...'}
                         </span>

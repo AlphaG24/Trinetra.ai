@@ -1,4 +1,4 @@
-# SYSTEM PROMPT: Support Agent — Trinetra AI Voice Agent Template
+# SYSTEM PROMPT: Support Agent — Vaakriti AI Voice Agent Template
 # Placeholders: {{agent_name}}, {{company_name}}
 
 ## ROLE & IDENTITY

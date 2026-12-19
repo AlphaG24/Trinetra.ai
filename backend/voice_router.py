@@ -129,7 +129,7 @@ def dispatch_agent_to_room(room_name: str, agent_id: str | None = None):
         return
 
     _active_agent_spawns.add(room_name)
-    in_process_enabled = os.getenv("ENABLE_IN_PROCESS_AGENT", "true").lower() in ("true", "1", "yes")
+    in_process_enabled = os.getenv("ENABLE_IN_PROCESS_AGENT", "false").lower() in ("true", "1", "yes")
     if in_process_enabled:
         try:
             agent_task = asyncio.create_task(safe_run_agent(room_name, agent_id))
@@ -161,8 +161,13 @@ def dispatch_agent_to_room(room_name: str, agent_id: str | None = None):
     except Exception as e:
         print(f"[LIVEKIT DISPATCH ERROR] {e}", flush=True)
 
-# Initialize Gemini Client
-genai_client = genai.Client()
+# Initialize Gemini Client safely with explicit key fallback
+try:
+    _gemini_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or ""
+    genai_client = genai.Client(api_key=_gemini_key) if _gemini_key else None
+except Exception as _g_init_err:
+    logger.warning(f"Failed to initialize Gemini Client: {_g_init_err}")
+    genai_client = None
 
 class KeyValuePair(BaseModel):
     key: str

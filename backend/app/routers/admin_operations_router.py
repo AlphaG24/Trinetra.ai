@@ -253,3 +253,23 @@ async def override_user_rate_limits(
         "config": result,
     }
 
+
+@router.post("/cache/invalidate")
+async def invalidate_runtime_caches(
+    x_user_role: str = Header(..., description="Current authenticated user role"),
+):
+    """
+    Immediately clears in-memory pricing/config caches when admin updates plans or system_config.
+    """
+    norm_role = normalize_role(x_user_role)
+    if norm_role != UserRole.ADMIN:
+        raise HTTPException(status_code=403, detail="Administrative privileges required.")
+
+    try:
+        from app.services.pricing_service import PricingService
+        PricingService().clear_cache()
+    except Exception:
+        pass
+
+    return {"success": True, "message": "Runtime pricing and config caches cleared."}
+

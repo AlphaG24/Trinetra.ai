@@ -110,7 +110,7 @@ export function NotificationsTab() {
   // Toggle event channel value
   const handleToggleChannel = (eventId: string, channel: 'email' | 'telegram' | 'dashboard') => {
     setPrefs((prev) => {
-      const targetEvent = prev.events[eventId as keyof typeof prev.events]
+      const targetEvent = prev.events[eventId as keyof typeof prev.events] || { email: false, telegram: false, dashboard: false }
       return {
         ...prev,
         events: {
@@ -193,7 +193,7 @@ export function NotificationsTab() {
 
             <div className="divide-y divide-[var(--border)] space-y-5">
               {eventTypesList.map((item, index) => {
-                const eventPrefs = prefs.events[item.id as keyof typeof prefs.events]
+                const eventPrefs = prefs.events[item.id as keyof typeof prefs.events] || { email: false, telegram: false, dashboard: false }
                 return (
                   <div key={item.id} className={`flex flex-col md:flex-row md:items-center justify-between gap-4 ${index > 0 ? 'pt-5' : ''}`}>
                     <div className="space-y-1 max-w-md">

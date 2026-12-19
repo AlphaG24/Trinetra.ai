@@ -203,9 +203,14 @@ function parseCallData(notif: NotificationItem) {
   if (cbMatch) callbackTag = cbMatch[1].trim()
 
   // Clean Title
-  let cleanTitle = direction === 'outbound' ? 'Outbound Call' : 'Inbound Call'
-  if (contact && contact !== 'Unknown' && contact !== 'Caller') {
-    cleanTitle = `${direction === 'outbound' ? 'Outbound Call' : 'Inbound Call'} • ${contact}`
+  let cleanTitle = 'Inbound Call'
+  if (rawTitle.toLowerCase().includes('web console') || rawMsg.toLowerCase().includes('web console') || payload.direction === 'sandbox') {
+    cleanTitle = 'Web Console Call'
+  } else if (direction === 'outbound') {
+    cleanTitle = 'Outbound Call'
+  }
+  if (contact && contact !== 'Unknown' && contact !== 'Caller' && contact !== 'Browser Sandbox') {
+    cleanTitle = `${cleanTitle} • ${contact}`
   }
 
   return {
@@ -265,9 +270,16 @@ export function NotificationsPageClient({
     }
   }, [notifications])
 
-  // Filtered list
+  // Filtered list with intelligent deduplication of repeated notifications
   const filteredNotifications = useMemo(() => {
+    const seen = new Set<string>()
     return notifications.filter((n) => {
+      // Deduplicate identical title + message occurring within the same 5-minute window
+      const timeKey = (n.created_at || '').slice(0, 15) // YYYY-MM-DDTHH:M
+      const dedupKey = `${n.title || ''}-${(n.message || '').slice(0, 60)}-${timeKey}`
+      if (seen.has(dedupKey)) return false
+      seen.add(dedupKey)
+
       const call = parseCallData(n)
 
       // Category filter

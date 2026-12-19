@@ -13,7 +13,7 @@ export const getURL = (path: string = '') => {
         ? process.env.NEXT_PUBLIC_SITE_URL
         : process?.env?.NEXT_PUBLIC_VERCEL_URL && process.env.NEXT_PUBLIC_VERCEL_URL !== ''
         ? `https://${process.env.NEXT_PUBLIC_VERCEL_URL}`
-        : 'https://trinetraedu-ai.com';
+        : 'https://vaakriti.com';
   }
 
   // Include web protocol if missing

@@ -6,14 +6,15 @@ Now I want our own controlled system as everything working perfectly in our own 
 1. if callback then according to this not like a new call ,
 2. if caller is new then saving his information if become one ,
 3.  if customer was old then direct adddressing so that even customer feels personal , asking about his previous call reasons solved or about his health or so on , 
-4.notification about appointement to both user and caller right now and a reminder before 1 hr , 5. automatic call according to scheduled callback and according to the reason for which the call has been booked, on the spot checking 
-6. like for price , appontements , routes availale(like for business like purvi roadlines) or any other business i.e. a separate knowledge base that contains regular information from which it scnas for real output and then tells to customer and this will be updated knowledge like daily bookings according to time ( udated by aget automatically so that real time data fetching can be done perfectly and no slots overlaps) , if user have business of transport then avaliable loads , vehicles , packages with min. prices so that agent can easily negotiate about price , if container business then available containers , available customers with needs and buyers etc. and so many other type of real data can be stored that will act as a brain for agent during live call so that rela data is being used during calls . 
+4. notification about appointement to both user and caller right now and a reminder before 1 hr , 
+5. automatic call according to scheduled callback and according to the reason for which the call has been booked, on the spot checking 
+6. like for price , appointements , routes availale(like for business like purvi roadlines) or any other business i.e. a separate knowledge base that contains regular information from which it scnas for real output and then tells to customer and this will be updated knowledge like daily bookings according to time ( udated by aget automatically so that real time data fetching can be done perfectly and no slots overlaps) , if user have business of transport then avaliable loads , vehicles , packages with min. prices so that agent can easily negotiate about price , if container business then available containers , available customers with needs and buyers etc. and so many other type of real data can be stored that will act as a brain for agent during live call so that rela data is being used during calls . 
 
 NUMBER SYSTEM:
 
-1.Number purchasing with 15 days of grace period after expiry before alloting to someone else and notification from 1 -5- 7- 15 day after that number return to pool and available to give to someone else.
-2.Notification before expiring that your number is expiring 
-3.Numbers can be assigned only to agents that have paid plans like either 99rs trial period or any other paid plan 
+1. Number purchasing with 15 days of grace period after expiry before alloting to someone else and notification from 1 -5- 7- 15 day after that number return to pool and available to give to someone else.
+2. Notification before expiring that your number is expiring 
+3. Numbers can be assigned only to agents that have paid plans like either 99rs trial period or any other paid plan 
 4. If any either agent or number is expired the number immediateky excluded from the agent so that it can't be used any further.
 5. The agent can only be remain connected to agent if number is not expired and agent's time has expired but still quota minutes left.
 6. The numebr are only open to paid plan memebrs and those who have done their KYC 
@@ -41,7 +42,7 @@ AGENTS RULE :
 2. It will use the knowledge base for company information like their services , working , schedules etc. Custom instructions to enhance the prompt , add something extra like festive offer , extra discount or any other type of instruction that user want his agent to use and can remove easily as well when task is done.
 Voice settings matched and use realtime. Leads , analytics , callbacks , appointements are updated live.
 3. Agent will fetch details live and update or use them directly .
-4. We will build one more page where the regular business details will be updated like daily appointements ,slots , bookings , products , routes , prices , buyers , sellers etc. so that agent can fetch this directly and can use directly during call so that real information can be used and can be uodated directly so that no overlap will happed]n.
+4. We will build one more page where the regular business details will be updated like daily appointements ,slots , bookings , products , routes , prices , buyers , sellers etc. so that agent can fetch this directly and can use directly during call so that real information can be used and can be uodated directly so that no overlap will happend.
 5. If any callback is scheduled , then agent must call at that specific time and ask user that they ask fro callback and tell then confirm the reason and finaly close the deal , it should not sound like a fresh new call 
 6. The agent must use all the details given during the campaign like customer name , details , company , business details , reason of calling , exeetra notes so that agent can talk personally using their business details , real facts , asking them like customer then put his point and such type of techniques.
 7. After those call if user isn't available or someone else pickup the call then reschedule their calls , if user rejects then simply add them in not intereseted or rejected or never call back , if he satisfies and agreed ask for something like demo links or business detail or payment detaisl send immediately even during call and let caller even know that details are sended . 
@@ -119,3 +120,16 @@ Verify all audit logs and immutable compliance registers remain tamper-proof.
 5. Phase 9: Carrier Live Verification & Founding Launch
 Live SIP/DLT carrier registration verification.
 Final production smoke tests on real mobile phones across Airtel, Jio, and Vi networks.
+
+AGENT PERSONALITY
+
+1. SALES AGENT  Agent must be enthusiastic and energetic. :- They should sound excited about the product/service they are selling. 
+- Use uplifting language and positive reinforcement.
+- ALways use hooked up lines for making the call engaging and let user actually listen 
+- Instead of directly pitching to user about the product or service , use the master sales method that we extracted from yt videos of saad and others.
+- Agent first talk as customer to point out their pain point and talking about their business and then tell them about it's own service (The most promising sales cold call method Voice of agent must be clear and confident and must not sound like ai )
+- Agent use natural tone , and pronouncing numbers in english properly , never speak the charactes likeor ',' or '!' etc. .  
+- During call if is angry then use anger management skills to calm them down and if they are not interested then use exit lines to end the call politely.
+- If seems to be interested then ask them for formal meeting to discuss more. If user wants to talk about it more or to owner , instantly forward the call to owner number that is set in the profile or forwarding details
+- Instantly send whatsapp message if user asked about anything like pricing details , services or more , according to user's business details [ For us , create our templates for sendign differetn messages]
+- 

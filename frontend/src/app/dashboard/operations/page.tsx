@@ -166,6 +166,7 @@ export default function UnifiedOperationsBrainPage() {
   // TAB 2: LIVE APPOINTMENTS SCHEDULE SHEET
   const [appointments, setAppointments] = useState<Appointment[]>([])
   const [scheduleDate, setScheduleDate] = useState<string>(format(new Date(), 'yyyy-MM-dd'))
+  const [scheduleViewMode, setScheduleViewMode] = useState<'sheet' | 'directory'>('sheet')
   const [breakSlots, setBreakSlots] = useState<Record<string, boolean>>({})
   const [quickBookSlot, setQuickBookSlot] = useState<ScheduleSlot | null>(null)
   const [manualClientName, setManualClientName] = useState('')
@@ -1123,185 +1124,321 @@ export default function UnifiedOperationsBrainPage() {
       {/* ========================================================= */}
       {activeTab === 'schedule' && (
         <div className="space-y-4">
-          {/* Schedule Date Navigator & Operating Hours Banner */}
-          <div className="p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--border)] flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xs">
-            <div className="flex items-center gap-2">
+          {/* View Mode Toggle & Upcoming Summary */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 rounded-2xl bg-[var(--card-bg)] border border-[var(--border)] shadow-xs">
+            <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[var(--hover-bg)] border border-[var(--border)]">
               <button
-                onClick={() => {
-                  try {
-                    const prev = subDays(new Date(scheduleDate), 1)
-                    setScheduleDate(format(prev, 'yyyy-MM-dd'))
-                  } catch (_) {}
-                }}
-                className="p-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--hover-bg)] text-[var(--heading)] cursor-pointer"
-                title="Previous Day"
+                onClick={() => setScheduleViewMode('sheet')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  scheduleViewMode === 'sheet'
+                    ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 shadow-xs'
+                    : 'text-[var(--muted)] hover:text-[var(--heading)]'
+                }`}
               >
-                <ChevronLeft className="w-4 h-4" />
+                Daily Slots Sheet
               </button>
-
-              <input
-                type="date"
-                value={scheduleDate}
-                onChange={e => setScheduleDate(e.target.value)}
-                className="px-3 py-1.5 bg-[var(--hover-bg)] border border-[var(--border)] rounded-xl text-xs font-bold text-[var(--heading)] focus:outline-none focus:ring-1 focus:ring-zinc-400 cursor-pointer"
-              />
-
               <button
-                onClick={() => {
-                  try {
-                    const next = addDays(new Date(scheduleDate), 1)
-                    setScheduleDate(format(next, 'yyyy-MM-dd'))
-                  } catch (_) {}
-                }}
-                className="p-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--hover-bg)] text-[var(--heading)] cursor-pointer"
-                title="Next Day"
+                onClick={() => setScheduleViewMode('directory')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  scheduleViewMode === 'directory'
+                    ? 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 shadow-xs'
+                    : 'text-[var(--muted)] hover:text-[var(--heading)]'
+                }`}
               >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-
-              <button
-                onClick={() => setScheduleDate(format(new Date(), 'yyyy-MM-dd'))}
-                className="px-2.5 py-1.5 rounded-lg bg-[var(--hover-bg)] text-[11px] font-semibold text-[var(--heading)] border border-[var(--border)] cursor-pointer hover:bg-[var(--card-bg)] ml-1"
-              >
-                Today
+                <span>All Bookings Directory</span>
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold">
+                  {appointments.filter(a => a.status !== 'cancelled' && a.status !== 'rejected').length}
+                </span>
               </button>
             </div>
 
-            <div className="flex items-center gap-2">
-              <button
-                onClick={handleExportScheduleCSV}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--hover-bg)] border border-[var(--border)] text-[var(--heading)] text-xs font-semibold cursor-pointer shadow-xs"
-              >
-                <Download className="w-3.5 h-3.5 text-[var(--muted)]" />
-                <span>Export CSV</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Schedule Spreadsheet Table */}
-          <div className="rounded-2xl border border-[var(--border)] bg-[var(--card-bg)] overflow-hidden shadow-xs">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-[var(--border)] bg-[var(--hover-bg)] text-[var(--muted)] uppercase font-mono text-[10px] tracking-wider select-none">
-                    <th className="py-3 px-4 font-bold w-48">Time Slot</th>
-                    <th className="py-3 px-3 font-bold text-center w-28">Status</th>
-                    <th className="py-3 px-4 font-bold">Client / Customer</th>
-                    <th className="py-3 px-3 font-bold">Phone Number</th>
-                    <th className="py-3 px-4 font-bold">Service / Reason</th>
-                    <th className="py-3 px-3 font-bold text-center">Booked Via</th>
-                    <th className="py-3 px-4 font-bold text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border)]">
-                  {scheduleSlots.map(slot => {
-                    const isBooked = slot.isBooked
-                    const isBreak = slot.isBreak
-                    const apt = slot.appointment
-
+            {/* Quick jump to date if there are upcoming bookings on other dates */}
+            {appointments.some(a => a.status !== 'cancelled' && a.status !== 'rejected' && format(new Date(a.scheduled_at), 'yyyy-MM-dd') !== scheduleDate) && (
+              <div className="flex items-center gap-2 text-xs text-[var(--muted)] flex-wrap">
+                <span className="flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping inline-block" />
+                  Upcoming:
+                </span>
+                {appointments
+                  .filter(a => a.status !== 'cancelled' && a.status !== 'rejected' && format(new Date(a.scheduled_at), 'yyyy-MM-dd') !== scheduleDate)
+                  .slice(0, 2)
+                  .map(a => {
+                    const dStr = format(new Date(a.scheduled_at), 'yyyy-MM-dd')
                     return (
-                      <tr
-                        key={slot.slotKey}
-                        className={`hover:bg-[var(--hover-bg)]/60 transition-colors ${
-                          isBooked ? 'bg-emerald-50/20 dark:bg-emerald-950/10' : isBreak ? 'bg-zinc-100/40 dark:bg-zinc-900/40' : ''
-                        }`}
+                      <button
+                        key={a.id}
+                        onClick={() => {
+                          setScheduleDate(dStr)
+                          setScheduleViewMode('sheet')
+                        }}
+                        className="px-2.5 py-1 rounded-lg border border-[var(--border)] bg-[var(--hover-bg)] hover:bg-[var(--card-bg)] text-[var(--heading)] font-semibold text-[11px] cursor-pointer transition-all"
+                        title={`Go to ${dStr}`}
                       >
-                        {/* Time Slot */}
-                        <td className="py-3 px-4 font-mono font-bold text-[var(--heading)] flex items-center gap-2">
-                          <Clock className="w-3.5 h-3.5 text-[var(--muted)]" />
-                          <span>{slot.label}</span>
-                        </td>
-
-                        {/* Status */}
-                        <td className="py-3 px-3 text-center">
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                              isBreak
-                                ? 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
-                                : isBooked
-                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
-                                : 'bg-[var(--hover-bg)] text-[var(--muted)] border border-[var(--border)]'
-                            }`}
-                          >
-                            {isBreak ? 'Break' : isBooked ? 'Booked' : 'Available'}
-                          </span>
-                        </td>
-
-                        {/* Client Name */}
-                        <td className="py-3 px-4 font-semibold text-[var(--heading)]">
-                          {isBooked ? (
-                            <span>{apt?.contact_name || 'Caller'}</span>
-                          ) : isBreak ? (
-                            <span className="italic text-[var(--muted)]">Blocked for Break / Maintenance</span>
-                          ) : (
-                            <span className="text-[var(--muted)]">-</span>
-                          )}
-                        </td>
-
-                        {/* Phone Number */}
-                        <td className="py-3 px-3 font-mono text-[11px] text-[var(--muted)]">
-                          {isBooked && apt?.contact_phone ? (
-                            <span>{apt.contact_phone}</span>
-                          ) : (
-                            <span className="opacity-40">-</span>
-                          )}
-                        </td>
-
-                        {/* Service / Purpose */}
-                        <td className="py-3 px-4 text-[var(--heading)]">
-                          {isBooked ? (
-                            <span className="line-clamp-1">{apt?.notes || apt?.meeting_type || 'Appointment'}</span>
-                          ) : (
-                            <span className="text-[var(--muted)]">-</span>
-                          )}
-                        </td>
-
-                        {/* Booked Via */}
-                        <td className="py-3 px-3 text-center">
-                          {isBooked ? (
-                            <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[var(--hover-bg)] border border-[var(--border)] text-[var(--muted)]">
-                              {apt?.booked_via === 'voice' ? 'AI Voice Call' : 'Manual'}
-                            </span>
-                          ) : (
-                            <span className="text-[var(--muted)]">-</span>
-                          )}
-                        </td>
-
-                        {/* Actions */}
-                        <td className="py-3 px-4 text-right">
-                          <div className="flex items-center justify-end gap-1.5">
-                            {isBooked ? (
-                              <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
-                                Confirmed
-                              </span>
-                            ) : (
-                              <>
-                                <button
-                                  onClick={() => setQuickBookSlot(slot)}
-                                  disabled={isBreak}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-100 dark:text-zinc-950 font-bold text-[11px] shadow-xs cursor-pointer disabled:opacity-30"
-                                >
-                                  <UserPlus className="w-3 h-3" />
-                                  <span>Book</span>
-                                </button>
-                                <button
-                                  onClick={() => toggleBreakSlot(slot.slotKey)}
-                                  className="p-1 rounded-lg hover:bg-[var(--hover-bg)] text-[var(--muted)] hover:text-[var(--heading)] cursor-pointer"
-                                  title={isBreak ? 'Remove Break' : 'Mark as Break'}
-                                >
-                                  <Coffee className="w-3.5 h-3.5" />
-                                </button>
-                              </>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
+                        {a.contact_name} ({format(new Date(a.scheduled_at), 'MMM d, h:mm a')}) ↗
+                      </button>
                     )
                   })}
-                </tbody>
-              </table>
-            </div>
+              </div>
+            )}
           </div>
+
+          {scheduleViewMode === 'sheet' ? (
+            <>
+              {/* Schedule Date Navigator & Operating Hours Banner */}
+              <div className="p-4 rounded-2xl bg-[var(--card-bg)] border border-[var(--border)] flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-xs">
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => {
+                      try {
+                        const prev = subDays(new Date(scheduleDate), 1)
+                        setScheduleDate(format(prev, 'yyyy-MM-dd'))
+                      } catch (_) {}
+                    }}
+                    className="p-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--hover-bg)] text-[var(--heading)] cursor-pointer"
+                    title="Previous Day"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+
+                  <input
+                    type="date"
+                    value={scheduleDate}
+                    onChange={e => setScheduleDate(e.target.value)}
+                    className="px-3 py-1.5 bg-[var(--hover-bg)] border border-[var(--border)] rounded-xl text-xs font-bold text-[var(--heading)] focus:outline-none focus:ring-1 focus:ring-zinc-400 cursor-pointer"
+                  />
+
+                  <button
+                    onClick={() => {
+                      try {
+                        const next = addDays(new Date(scheduleDate), 1)
+                        setScheduleDate(format(next, 'yyyy-MM-dd'))
+                      } catch (_) {}
+                    }}
+                    className="p-1.5 rounded-lg border border-[var(--border)] hover:bg-[var(--hover-bg)] text-[var(--heading)] cursor-pointer"
+                    title="Next Day"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+
+                  <button
+                    onClick={() => setScheduleDate(format(new Date(), 'yyyy-MM-dd'))}
+                    className="px-2.5 py-1.5 rounded-lg bg-[var(--hover-bg)] text-[11px] font-semibold text-[var(--heading)] border border-[var(--border)] cursor-pointer hover:bg-[var(--card-bg)] ml-1"
+                  >
+                    Today
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={handleExportScheduleCSV}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--hover-bg)] border border-[var(--border)] text-[var(--heading)] text-xs font-semibold cursor-pointer shadow-xs"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[var(--muted)]" />
+                    <span>Export CSV</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Schedule Spreadsheet Table */}
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--card-bg)] overflow-hidden shadow-xs">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-[var(--border)] bg-[var(--hover-bg)] text-[var(--muted)] uppercase font-mono text-[10px] tracking-wider select-none">
+                        <th className="py-3 px-4 font-bold w-48">Time Slot</th>
+                        <th className="py-3 px-3 font-bold text-center w-28">Status</th>
+                        <th className="py-3 px-4 font-bold">Client / Customer</th>
+                        <th className="py-3 px-3 font-bold">Phone Number</th>
+                        <th className="py-3 px-4 font-bold">Service / Reason</th>
+                        <th className="py-3 px-3 font-bold text-center">Booked Via</th>
+                        <th className="py-3 px-4 font-bold text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border)]">
+                      {scheduleSlots.map(slot => {
+                        const isBooked = slot.isBooked
+                        const isBreak = slot.isBreak
+                        const apt = slot.appointment
+
+                        return (
+                          <tr
+                            key={slot.slotKey}
+                            className={`hover:bg-[var(--hover-bg)]/60 transition-colors ${
+                              isBooked ? 'bg-emerald-50/20 dark:bg-emerald-950/10' : isBreak ? 'bg-zinc-100/40 dark:bg-zinc-900/40' : ''
+                            }`}
+                          >
+                            {/* Time Slot */}
+                            <td className="py-3 px-4 font-mono font-bold text-[var(--heading)] flex items-center gap-2">
+                              <Clock className="w-3.5 h-3.5 text-[var(--muted)]" />
+                              <span>{slot.label}</span>
+                            </td>
+
+                            {/* Status */}
+                            <td className="py-3 px-3 text-center">
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                                  isBreak
+                                    ? 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
+                                    : isBooked
+                                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
+                                    : 'bg-[var(--hover-bg)] text-[var(--muted)] border border-[var(--border)]'
+                                }`}
+                              >
+                                {isBreak ? 'Break' : isBooked ? 'Booked' : 'Available'}
+                              </span>
+                            </td>
+
+                            {/* Client Name */}
+                            <td className="py-3 px-4 font-semibold text-[var(--heading)]">
+                              {isBooked ? (
+                                <span>{apt?.contact_name || 'Caller'}</span>
+                              ) : isBreak ? (
+                                <span className="italic text-[var(--muted)]">Blocked for Break / Maintenance</span>
+                              ) : (
+                                <span className="text-[var(--muted)]">-</span>
+                              )}
+                            </td>
+
+                            {/* Phone Number */}
+                            <td className="py-3 px-3 font-mono text-[11px] text-[var(--muted)]">
+                              {isBooked && apt?.contact_phone ? (
+                                <span>{apt.contact_phone}</span>
+                              ) : (
+                                <span className="opacity-40">-</span>
+                              )}
+                            </td>
+
+                            {/* Service / Purpose */}
+                            <td className="py-3 px-4 text-[var(--heading)]">
+                              {isBooked ? (
+                                <span className="line-clamp-1">{apt?.notes || apt?.meeting_type || 'Appointment'}</span>
+                              ) : (
+                                <span className="text-[var(--muted)]">-</span>
+                              )}
+                            </td>
+
+                            {/* Booked Via */}
+                            <td className="py-3 px-3 text-center">
+                              {isBooked ? (
+                                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[var(--hover-bg)] border border-[var(--border)] text-[var(--muted)]">
+                                  {apt?.booked_via === 'voice' ? 'AI Voice Call' : 'Manual'}
+                                </span>
+                              ) : (
+                                <span className="text-[var(--muted)]">-</span>
+                              )}
+                            </td>
+
+                            {/* Actions */}
+                            <td className="py-3 px-4 text-right">
+                              <div className="flex items-center justify-end gap-1.5">
+                                {isBooked ? (
+                                  <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                                    Confirmed
+                                  </span>
+                                ) : (
+                                  <>
+                                    <button
+                                      onClick={() => setQuickBookSlot(slot)}
+                                      disabled={isBreak}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-100 dark:text-zinc-950 font-bold text-[11px] shadow-xs cursor-pointer disabled:opacity-30"
+                                    >
+                                      <UserPlus className="w-3 h-3" />
+                                      <span>Book</span>
+                                    </button>
+                                    <button
+                                      onClick={() => toggleBreakSlot(slot.slotKey)}
+                                      className="p-1 rounded-lg hover:bg-[var(--hover-bg)] text-[var(--muted)] hover:text-[var(--heading)] cursor-pointer"
+                                      title={isBreak ? 'Remove Break' : 'Mark as Break'}
+                                    >
+                                      <Coffee className="w-3.5 h-3.5" />
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
+          ) : (
+            /* ALL BOOKINGS DIRECTORY */
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--card-bg)] overflow-hidden shadow-xs">
+              <div className="p-4 border-b border-[var(--border)] flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-bold text-[var(--heading)] font-display">All Scheduled Bookings & In-Call Appointments</h3>
+                  <p className="text-xs text-[var(--muted)] mt-0.5">Comprehensive live log of every appointment captured via AI voice calls and manual entry.</p>
+                </div>
+                <button
+                  onClick={() => fetchAllBrainData(true)}
+                  className="px-3 py-1.5 rounded-xl border border-[var(--border)] bg-[var(--hover-bg)] hover:bg-[var(--card-bg)] text-xs font-semibold text-[var(--heading)] cursor-pointer transition-all"
+                >
+                  Refresh
+                </button>
+              </div>
+
+              {appointments.filter(a => a.status !== 'cancelled' && a.status !== 'rejected').length === 0 ? (
+                <div className="p-10 text-center text-xs text-[var(--muted)]">
+                  No appointments booked yet. Appointments scheduled during live calls will appear here in real-time.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-[var(--border)] bg-[var(--hover-bg)] text-[var(--muted)] uppercase font-mono text-[10px] tracking-wider select-none">
+                        <th className="py-3 px-4 font-bold">Client / Caller</th>
+                        <th className="py-3 px-4 font-bold">Phone Number</th>
+                        <th className="py-3 px-4 font-bold">Scheduled Time</th>
+                        <th className="py-3 px-4 font-bold">Purpose / Notes</th>
+                        <th className="py-3 px-3 font-bold text-center">Status</th>
+                        <th className="py-3 px-3 font-bold text-center">Booked Via</th>
+                        <th className="py-3 px-4 font-bold text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border)]">
+                      {appointments
+                        .filter(a => a.status !== 'cancelled' && a.status !== 'rejected')
+                        .map(apt => (
+                          <tr key={apt.id} className="hover:bg-[var(--hover-bg)]/60 transition-colors">
+                            <td className="py-3 px-4 font-bold text-[var(--heading)]">{apt.contact_name || 'Caller'}</td>
+                            <td className="py-3 px-4 font-mono text-[var(--muted)]">{apt.contact_phone || '-'}</td>
+                            <td className="py-3 px-4 font-mono font-semibold text-[var(--heading)]">
+                              {format(new Date(apt.scheduled_at), 'EEE, MMM d, yyyy • h:mm a')}
+                            </td>
+                            <td className="py-3 px-4 text-[var(--heading)] max-w-xs truncate">{apt.notes || apt.meeting_type || 'Appointment'}</td>
+                            <td className="py-3 px-3 text-center">
+                              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 capitalize">
+                                {apt.status}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 text-center">
+                              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[var(--hover-bg)] border border-[var(--border)] text-[var(--muted)]">
+                                {apt.booked_via === 'voice' ? 'AI Voice Call' : 'Manual'}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-right">
+                              <button
+                                onClick={() => {
+                                  const dStr = format(new Date(apt.scheduled_at), 'yyyy-MM-dd')
+                                  setScheduleDate(dStr)
+                                  setScheduleViewMode('sheet')
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-100 dark:text-zinc-950 font-bold text-[11px] shadow-xs cursor-pointer transition-all"
+                              >
+                                View on Sheet ↗
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 

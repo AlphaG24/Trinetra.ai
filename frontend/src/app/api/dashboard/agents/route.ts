@@ -3,6 +3,8 @@ import { createClient } from '@/lib/server'
 import { safeApiHandler } from '@/utils/apiAuth'
 import { createAdminClient } from '@/utils/supabase/admin'
 
+export const dynamic = 'force-dynamic'
+
 export const GET = safeApiHandler(async () => {
   const supabase = await createClient()
   const { data: { user }, error: authError } = await supabase.auth.getUser()
@@ -19,13 +21,19 @@ export const GET = safeApiHandler(async () => {
 
   const admin = createAdminClient()
 
-  // Strict User ID scoping: only show agents created by this account ID
-  const { data: agents, error: queryError } = await admin
+  let query = admin
     .from('agents')
     .select('*')
-    .eq('user_id', user.id)
     .neq('status', 'deleted')
     .order('created_at', { ascending: false })
+
+  if (profile?.organization_id) {
+    query = query.or(`organization_id.eq.${profile.organization_id},user_id.eq.${user.id}`)
+  } else {
+    query = query.eq('user_id', user.id)
+  }
+
+  const { data: agents, error: queryError } = await query
 
   if (queryError) {
     console.error('[/api/dashboard/agents GET] Query error:', queryError)

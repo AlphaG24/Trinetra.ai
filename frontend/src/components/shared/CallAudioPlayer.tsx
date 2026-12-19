@@ -177,7 +177,24 @@ export function CallAudioPlayer({
 
   const progressPercent = totalDuration > 0 ? Math.min(100, (currentTime / totalDuration) * 100) : 0
 
-  // Compact row player (used in tables and lists)
+  const downloadAudioUrl = useMemo(() => {
+    const raw = (recordingUrl && recordingUrl.trim()) || normalizedRecordingUrl
+    if (!raw) return null
+    // If it's already an absolute or relative proxy, extract clean source
+    let source = raw
+    if (source.includes('/api/recordings/proxy')) {
+      try {
+        const parsed = new URL(source.startsWith('/') ? `http://localhost${source}` : source)
+        const nested = parsed.searchParams.get('url')
+        if (nested) source = decodeURIComponent(nested)
+      } catch {
+        // use raw
+      }
+    }
+    const ext = source.includes('.webm') ? 'webm' : (source.includes('.mp3') ? 'mp3' : 'wav')
+    const filename = `call_recording_${callId || Date.now()}.${ext}`
+    return `/api/voice/recordings/download?url=${encodeURIComponent(source)}&filename=${encodeURIComponent(filename)}`
+  }, [recordingUrl, normalizedRecordingUrl, callId])
   if (compact) {
     if (!hasAudio) {
       return (
@@ -311,10 +328,9 @@ export function CallAudioPlayer({
             </span>
           )}
 
-          {hasAudio && normalizedRecordingUrl && (
+          {hasAudio && downloadAudioUrl && (
             <a
-              href={`/api/voice/recordings/download?url=${encodeURIComponent(normalizedRecordingUrl)}&filename=call_recording_${Date.now()}.wav`}
-              download={`call_recording_${Date.now()}.wav`}
+              href={downloadAudioUrl}
               className="p-2 rounded-xl text-[var(--muted)] hover:text-[var(--heading)] hover:bg-[var(--hover-bg)] border border-[var(--border)] transition-all cursor-pointer"
               title="Download Actual Call Audio"
             >

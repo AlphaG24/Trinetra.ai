@@ -190,7 +190,7 @@ export function TranscriptModal({
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 md:p-10 overflow-hidden">
+        <div className="fixed inset-0 z-50 overflow-hidden pointer-events-none">
           
           {/* Backdrop */}
           <motion.div
@@ -198,22 +198,22 @@ export function TranscriptModal({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm"
+            className="fixed inset-0 bg-black/60 backdrop-blur-sm pointer-events-auto"
           />
 
-          {/* Modal Container */}
+          {/* Right-Side Drawer (Vapi / Retell style) */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            transition={{ type: 'spring', duration: 0.4, bounce: 0.2 }}
-            className="relative w-full max-w-2xl bg-[var(--card-bg)] text-[var(--body)] border border-[var(--border)] rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[85vh] z-10 font-sans"
+            initial={{ x: '100%', opacity: 0.5 }}
+            animate={{ x: 0, opacity: 1 }}
+            exit={{ x: '100%', opacity: 0 }}
+            transition={{ type: 'spring', damping: 28, stiffness: 300 }}
+            className="fixed inset-y-0 right-0 z-50 w-full max-w-xl bg-[var(--card-bg)] text-[var(--body)] border-l border-[var(--border)] shadow-2xl flex flex-col h-full font-sans pointer-events-auto"
           >
             
             {/* Header */}
-            <div className="flex items-center justify-between px-6 py-5 border-b border-[var(--border)] bg-[var(--background)]/60">
+            <div className="flex items-center justify-between px-6 py-5 border-b border-[var(--border)] bg-[var(--background)]/80 backdrop-blur-md">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-violet-500/10 border border-violet-500/20 flex items-center justify-center text-violet-600 dark:text-violet-400 shrink-0">
+                <div className="w-10 h-10 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0">
                   <MessageSquare className="w-5 h-5 animate-pulse" />
                 </div>
                 <div>
@@ -225,7 +225,7 @@ export function TranscriptModal({
                     {durationLabel && (
                       <>
                         <span className="text-[var(--muted)] font-bold">•</span>
-                        <div className="flex items-center gap-1 text-[11px] text-violet-600 dark:text-violet-400 font-mono font-medium">
+                        <div className="flex items-center gap-1 text-[11px] text-blue-600 dark:text-blue-400 font-mono font-medium">
                           <Clock className="w-3.5 h-3.5" />
                           {durationLabel}
                         </div>
@@ -261,7 +261,7 @@ export function TranscriptModal({
                 <button 
                   onClick={onClose}
                   className="p-2 hover:bg-[var(--hover-bg)] text-[var(--muted)] hover:text-[var(--heading)] rounded-xl transition-all border border-[var(--border)] cursor-pointer"
-                  title="Close"
+                  title="Close Drawer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -276,6 +276,7 @@ export function TranscriptModal({
                 durationSeconds={resolvedDuration}
                 autoPlay={autoPlay}
                 callerName={resolvedCallerName}
+                callId={resolvedCallId}
               />
             </div>
 
@@ -294,13 +295,13 @@ export function TranscriptModal({
                     >
                       {/* Left side Avatar for AI */}
                       {isAI && (
-                        <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-violet-600 to-indigo-600 flex items-center justify-center text-white shrink-0 shadow-md">
-                          <Bot className="w-4.5 h-4.5" />
+                        <div className="w-8 h-8 rounded-full bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400 shrink-0 shadow-sm">
+                          <Bot className="w-4 h-4" />
                         </div>
                       )}
 
                       {/* Message Bubble Container */}
-                      <div className="flex flex-col max-w-[75%]">
+                      <div className="flex flex-col max-w-[78%]">
                         <span className={`text-[10px] font-bold text-[var(--muted)] mb-1 px-1 tracking-wider uppercase font-montserrat ${isAI ? 'text-left' : 'text-right'}`}>
                           {isAI ? resolvedAgentName : resolvedCallerName}
                         </span>
@@ -308,8 +309,8 @@ export function TranscriptModal({
                         <div
                           className={`px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap ${
                             isAI
-                              ? 'bg-[var(--card-bg)] text-[var(--heading)] border border-[var(--border)] rounded-2xl rounded-tl-none shadow-sm'
-                              : 'bg-violet-600 text-white rounded-2xl rounded-tr-none shadow-md'
+                              ? 'bg-[var(--card-bg)] text-[var(--heading)] border border-[var(--border)] rounded-2xl rounded-tl-none shadow-xs'
+                              : 'bg-blue-600 text-white rounded-2xl rounded-tr-none shadow-sm'
                           }`}
                         >
                           {msg.text}
@@ -318,7 +319,7 @@ export function TranscriptModal({
 
                       {/* Right side Avatar for User */}
                       {!isAI && (
-                        <div className="w-8 h-8 rounded-full bg-[var(--primary-bg)] border border-[var(--border)] flex items-center justify-center text-[var(--body)] shrink-0 shadow-sm">
+                        <div className="w-8 h-8 rounded-full bg-[var(--primary-bg)] border border-[var(--border)] flex items-center justify-center text-[var(--body)] shrink-0 shadow-xs">
                           <User className="w-4 h-4" />
                         </div>
                       )}
@@ -337,7 +338,7 @@ export function TranscriptModal({
             </div>
 
             {/* Footer */}
-            <div className="px-6 py-4 border-t border-[var(--border)] bg-[var(--background)]/60 flex items-center justify-between">
+            <div className="px-6 py-4 border-t border-[var(--border)] bg-[var(--background)]/80 flex items-center justify-between">
               {resolvedCallId && hasPaymentProof ? (
                 <a
                   href={`/receipt/${resolvedCallId}`}
@@ -351,9 +352,9 @@ export function TranscriptModal({
               ) : <div />}
               <button
                 onClick={onClose}
-                className="px-5 py-2.5 bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-white dark:hover:bg-zinc-100 dark:text-zinc-950 text-xs font-bold uppercase tracking-wider rounded-xl transition-all shadow-sm active:scale-[0.98] cursor-pointer"
+                className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold uppercase tracking-wider rounded-xl transition-all shadow-sm active:scale-[0.98] cursor-pointer"
               >
-                Close Logs
+                Close Drawer
               </button>
             </div>
 

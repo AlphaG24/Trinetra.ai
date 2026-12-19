@@ -144,8 +144,9 @@ async def test_parse_image_receipt_failed_transaction():
 @pytest.mark.asyncio
 async def test_reconcile_and_confirm_matches_open_deal():
     """
-    Verify caller phone matches open deal in revenue_events, marks deal WON,
-    dispatches WhatsApp confirmation to caller, and notifies business owner.
+    Verify caller phone matches open deal in revenue_events, records proof as
+    pending_owner_verification (NEVER auto-confirming via AI/OCR), dispatches
+    'under review' WhatsApp ack to caller, and alerts business owner with verification links.
     """
     caller_phone = "+919876543210"
     event_id = "rev_event_test_001"
@@ -177,6 +178,7 @@ async def test_reconcile_and_confirm_matches_open_deal():
         mock_query = MagicMock()
         mock_admin.table.return_value = mock_query
         mock_query.select.return_value.eq.return_value.order.return_value.limit.return_value.execute.return_value.data = [mock_event]
+        mock_query.select.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value.data = []
         mock_query.update.return_value.eq.return_value.execute.return_value = MagicMock()
 
         result = await WhatsAppReceiptVerifier.reconcile_and_confirm(
@@ -185,29 +187,23 @@ async def test_reconcile_and_confirm_matches_open_deal():
         )
 
         assert result["status"] == "success"
-        assert result["reconciliation_status"] == "reconciled_won"
-        assert result["is_verified"] is True
+        assert result["reconciliation_status"] == "pending_owner_verification"
+        assert result["is_verified"] is False
+        assert result["requires_owner_verification"] is True
         assert result["utr_number"] == "432198765432"
 
-        # Assert RevenueService.confirm_deal was invoked with status 'won'
-        mock_confirm.assert_awaited_once_with(
-            event_id=event_id,
-            business_id=business_id,
-            deal_status="won",
-            won_amount=5000.0,
-            confirmed_by="whatsapp_bot",
-            actor_name="Vaakriti WhatsApp Bot"
-        )
+        # AI/OCR must NEVER auto-confirm a deal as won
+        mock_confirm.assert_not_awaited()
 
-        # Assert customer received confirmation WhatsApp reply
+        # Assert customer received 'under review' WhatsApp reply
         mock_send_wa.assert_awaited_once()
         wa_call_args = mock_send_wa.call_args[1]
-        assert "Aapka *₹5,000.00* ka payment successfully verify ho gaya hai" in wa_call_args["message"]
+        assert "owner verification ke liye bhej diya gaya hai" in wa_call_args["message"]
 
-        # Assert business owner was alerted
+        # Assert business owner was alerted for manual verification
         mock_notif.assert_awaited_once()
         notif_args = mock_notif.call_args[1]
-        assert notif_args["event_type"] == "payment_received"
+        assert notif_args["event_type"] == "payment_verification_required"
         assert notif_args["user_id"] == business_id
 
 

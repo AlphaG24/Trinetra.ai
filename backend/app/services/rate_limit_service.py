@@ -14,6 +14,7 @@ import time
 import logging
 from typing import Dict, Tuple, Optional, Any
 from collections import defaultdict
+from app.services import redis_state
 
 logger = logging.getLogger("RateLimitService")
 
@@ -46,9 +47,16 @@ class RateLimitService:
         now: Optional[float] = None
     ) -> Tuple[bool, int, int]:
         """
-        Enforces: 5 login attempts per 10 minutes per IP/Email.
+        Enforces: 5 login attempts per 10 minutes per IP/Email (distributed via Redis when configured).
         Returns: (allowed: bool, remaining_attempts: int, retry_after_seconds: int)
         """
+        if redis_state.is_redis_configured():
+            return redis_state.sliding_window_allow(
+                f"vaakriti:rl:login:{identifier}",
+                LOGIN_RATE_LIMIT_WINDOW_SECONDS,
+                LOGIN_RATE_LIMIT_MAX_ATTEMPTS,
+                now=now,
+            )
         current_time = now if now is not None else time.time()
         cutoff = current_time - LOGIN_RATE_LIMIT_WINDOW_SECONDS
 
@@ -83,7 +91,21 @@ class RateLimitService:
         current_time = now if now is not None else time.time()
         cutoff = current_time - API_RATE_LIMIT_WINDOW_SECONDS
 
-        effective_limit = custom_limit or cls._user_api_overrides.get(user_or_ip, DEFAULT_API_RPM)
+        effective_limit = custom_limit or cls._user_api_overrides.get(user_or_ip)
+        if effective_limit is None and redis_state.is_redis_configured():
+            dist_ov = redis_state.get_json(f"vaakriti:rl:override:api:{user_or_ip}")
+            if isinstance(dist_ov, dict) and dist_ov.get("limit"):
+                effective_limit = int(dist_ov["limit"])
+        if effective_limit is None:
+            effective_limit = DEFAULT_API_RPM
+
+        if redis_state.is_redis_configured():
+            return redis_state.sliding_window_allow(
+                f"vaakriti:rl:api:{user_or_ip}",
+                API_RATE_LIMIT_WINDOW_SECONDS,
+                effective_limit,
+                now=now,
+            )
 
         # Prune expired requests
         cls._api_requests[user_or_ip] = [
@@ -118,6 +140,18 @@ class RateLimitService:
         effective_limit = DEFAULT_CALLS_CPM
         if user_id and user_id in cls._user_call_overrides:
             effective_limit = cls._user_call_overrides[user_id]
+        elif user_id and redis_state.is_redis_configured():
+            dist_ov = redis_state.get_json(f"vaakriti:rl:override:calls:{user_id}")
+            if isinstance(dist_ov, dict) and dist_ov.get("limit"):
+                effective_limit = int(dist_ov["limit"])
+
+        if redis_state.is_redis_configured():
+            return redis_state.sliding_window_allow(
+                f"vaakriti:rl:calls:{phone_number}",
+                CALLS_RATE_LIMIT_WINDOW_SECONDS,
+                effective_limit,
+                now=now,
+            )
 
         cls._call_requests[phone_number] = [
             t for t in cls._call_requests[phone_number] if t > cutoff
@@ -143,8 +177,12 @@ class RateLimitService:
         """Admin helper to configure higher capacity for call center workloads."""
         if api_rpm is not None:
             cls._user_api_overrides[user_id] = max(1, api_rpm)
+            if redis_state.is_redis_configured():
+                redis_state.set_json(f"vaakriti:rl:override:api:{user_id}", {"limit": max(1, api_rpm)}, ttl_seconds=86400 * 30)
         if calls_cpm is not None:
             cls._user_call_overrides[user_id] = max(1, calls_cpm)
+            if redis_state.is_redis_configured():
+                redis_state.set_json(f"vaakriti:rl:override:calls:{user_id}", {"limit": max(1, calls_cpm)}, ttl_seconds=86400 * 30)
 
         return {
             "user_id": user_id,

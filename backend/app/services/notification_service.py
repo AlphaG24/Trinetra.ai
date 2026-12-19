@@ -133,6 +133,37 @@ class NotificationService:
                         if payload.get("action_label") or payload.get("action_text"):
                             insert_data["action_label"] = payload.get("action_label") or payload.get("action_text")
                     
+                    # Deduplication guard: Check if identical notification exists (same call_id or same title within 60s)
+                    call_id = payload.get("call_id") if isinstance(payload, dict) else None
+                    try:
+                        dedup_query = supabase.table("notifications").select("id, title, created_at").eq("user_id", user_id)
+                        if call_id:
+                            # Avoid duplicate notification for the exact same call session
+                            dedup_res = dedup_query.contains("metadata", {"call_id": call_id}).limit(1).execute()
+                            if dedup_res and dedup_res.data and len(dedup_res.data) > 0:
+                                print(f"[NotificationService] Suppressing duplicate notification for call_id '{call_id}' (user {user_id})", flush=True)
+                                return
+                        else:
+                            # Suppress identical notification title for user created in the last 60 seconds
+                            dedup_res = dedup_query.eq("title", title).order("created_at", desc=True).limit(1).execute()
+                            if dedup_res and dedup_res.data and len(dedup_res.data) > 0:
+                                last_created = dedup_res.data[0].get("created_at")
+                                if last_created:
+                                    from datetime import datetime, timezone
+                                    try:
+                                        last_dt = datetime.fromisoformat(last_created.replace('Z', '+00:00'))
+                                        diff = (datetime.now(timezone.utc) - last_dt).total_seconds()
+                                        if diff < 60:
+                                            print(f"[NotificationService] Suppressing duplicate notification within {diff:.1f}s with title '{title}' for user {user_id}", flush=True)
+                                            return
+                                    except Exception:
+                                        pass
+                                else:
+                                    print(f"[NotificationService] Suppressing duplicate notification with title '{title}' for user {user_id}", flush=True)
+                                    return
+                    except Exception as dedup_err:
+                        pass
+
                     try:
                         supabase.table("notifications").insert(insert_data).execute()
                         print(f"[NotificationService] In-App dashboard alert created for user {user_id}", flush=True)

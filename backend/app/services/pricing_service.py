@@ -2,6 +2,7 @@ import time
 import logging
 from typing import Dict, Optional, Any
 from database import supabase_admin
+from app.services import redis_state
 
 logger = logging.getLogger("PricingService")
 
@@ -16,26 +17,34 @@ class PricingService:
         self.supabase = supabase_client or supabase_admin
 
     async def _get_config(self, key: str, default: str = None) -> Optional[str]:
-        """Fetch config with caching and graceful degradation."""
+        """Fetch config with distributed Redis + local caching and graceful degradation."""
         now = time.time()
-        
-        # Check cache
+        redis_key = f"vaakriti:pricing:{key}"
+
+        # 1. Check local in-process cache
         if key in _cache:
             entry = _cache[key]
             if now - entry['cached_at'] < _cache_ttl_seconds:
                 logger.debug(f"Cache hit for pricing config: {key}")
                 return entry['value']
 
-        # Cache miss - fetch from DB
+        # 2. Check distributed Redis cache (shared across scaled workers)
+        dist_val = redis_state.get_json(redis_key)
+        if dist_val is not None and isinstance(dist_val, dict) and dist_val.get("value") is not None:
+            val_str = str(dist_val["value"])
+            _cache[key] = {'value': val_str, 'cached_at': now}
+            return val_str
+
+        # 3. Cache miss - fetch from DB
         try:
             res = self.supabase.table("system_config").select("config_value").eq("config_key", key).single().execute()
             if res.data and res.data.get("config_value") is not None:
                 val = str(res.data["config_value"]).strip()
                 _cache[key] = {'value': val, 'cached_at': now}
+                redis_state.set_json(redis_key, {"value": val}, ttl_seconds=_cache_ttl_seconds)
                 logger.debug(f"Config '{key}' loaded from DB: {val}")
                 return val
         except Exception as e:
-            # Check if it's just a missing row error (e.g., PostgrestAPIError 406 Not Acceptable / JSON object requested)
             if "JSON object requested" not in str(e):
                 logger.warning(f"DB error fetching config '{key}': {e}. Using cache/default if available.")
         
@@ -279,8 +288,9 @@ class PricingService:
         return True
 
     def clear_cache(self):
-        logger.info("Pricing cache cleared")
+        logger.info("Pricing cache cleared (local + distributed)")
         _cache.clear()
+        redis_state.delete_prefix("vaakriti:pricing:")
 
     async def refresh_cache(self):
         logger.info("Refreshing pricing cache")

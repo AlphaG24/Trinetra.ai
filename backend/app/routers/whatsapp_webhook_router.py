@@ -23,6 +23,51 @@ logger = logging.getLogger("WhatsAppWebhookRouter")
 router = APIRouter(prefix="/api/webhooks", tags=["whatsapp-webhook"])
 
 
+def _extract_meta_message_text(msg: Dict[str, Any]) -> str:
+    mtype = str(msg.get("type") or "")
+    if mtype == "text":
+        return str((msg.get("text") or {}).get("body") or "").strip()
+    if mtype == "button":
+        return str((msg.get("button") or {}).get("text") or "").strip()
+    if mtype == "interactive":
+        inter = msg.get("interactive") or {}
+        btn = inter.get("button_reply") or inter.get("list_reply") or {}
+        return str(btn.get("title") or btn.get("id") or "").strip()
+    media = msg.get(mtype) if isinstance(msg.get(mtype), dict) else {}
+    caption = str(media.get("caption") or "").strip()
+    return caption or (f"[{mtype}]" if mtype else "")
+
+
+def _store_inbound_whatsapp_message(
+    *,
+    sender_phone: str,
+    msg: Dict[str, Any],
+    message_text: str,
+    is_payment_receipt: bool = False,
+) -> None:
+    """Persist inbound Meta WhatsApp message to Supabase for Sellbird & Vaakriti."""
+    try:
+        from database import supabase_admin
+
+        wamid = str(msg.get("id") or "").strip() or None
+        row = {
+            "wamid": wamid,
+            "sender_phone": sender_phone,
+            "msg_type": str(msg.get("type") or "text"),
+            "message_text": message_text,
+            "is_payment_receipt": bool(is_payment_receipt),
+            "raw_payload": msg,
+        }
+        if wamid:
+            supabase_admin.table("whatsapp_inbound_messages").upsert(
+                row, on_conflict="wamid"
+            ).execute()
+        else:
+            supabase_admin.table("whatsapp_inbound_messages").insert(row).execute()
+    except Exception as db_err:
+        logger.warning(f"[Meta WhatsApp Webhook] Could not store inbound message: {db_err}")
+
+
 # =====================================================================
 # META CLOUD API WEBHOOKS
 # =====================================================================
@@ -83,14 +128,30 @@ async def handle_meta_whatsapp_inbound(request: Request):
                 if not sender_phone.startswith("+"):
                     sender_phone = "+" + sender_phone
 
-                # Case A: Customer sent a text message (e.g. UTR / transaction note)
+                # Case A: Customer sent a text, button, or interactive message
                 if msg_type == "text":
                     body = msg.get("text", {}).get("body", "")
                     verification = WhatsAppReceiptVerifier.parse_text_receipt(body)
+                    _store_inbound_whatsapp_message(
+                        sender_phone=sender_phone,
+                        msg=msg,
+                        message_text=body,
+                        is_payment_receipt=verification.is_payment_receipt,
+                    )
                     if verification.is_payment_receipt:
                         await WhatsAppReceiptVerifier.reconcile_and_confirm(
                             caller_phone=sender_phone,
                             verification=verification
+                        )
+
+                elif msg_type in ("button", "interactive"):
+                    extracted = _extract_meta_message_text(msg)
+                    if extracted:
+                        _store_inbound_whatsapp_message(
+                            sender_phone=sender_phone,
+                            msg=msg,
+                            message_text=extracted,
+                            is_payment_receipt=False,
                         )
 
                 # Case B: Customer sent an image (payment screenshot)
@@ -99,6 +160,12 @@ async def handle_meta_whatsapp_inbound(request: Request):
                     image_id = image_info.get("id")
                     caption = image_info.get("caption", "")
                     mime_type = image_info.get("mime_type", "image/jpeg")
+                    _store_inbound_whatsapp_message(
+                        sender_phone=sender_phone,
+                        msg=msg,
+                        message_text=caption or "[image]",
+                        is_payment_receipt=False,
+                    )
 
                     # Download image bytes from Meta Graph API
                     token = os.getenv("WHATSAPP_ACCESS_TOKEN") or os.getenv("META_WHATSAPP_TOKEN")

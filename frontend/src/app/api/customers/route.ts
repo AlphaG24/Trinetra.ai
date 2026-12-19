@@ -23,9 +23,8 @@ export async function GET(request: Request) {
     const search = searchParams.get("search");
     const tag = searchParams.get("tag");
 
-    const userEmail = (profile.email || '').toLowerCase().trim();
-    const isSuperAdmin = profile.role === "super_admin" || profile.role === "admin" || ['raghav00424@gmail.com', 'raghav@trinetra.ai'].includes(userEmail);
-    const orgId = profile.organization_id || (isSuperAdmin ? 'b1ddf1e9-abc1-4ff4-90f5-3ac66913738a' : null);
+    const isSuperAdmin = profile.role === "super_admin" || profile.role === "admin";
+    const orgId = profile.organization_id || null;
     const forceRefresh = searchParams.get("refresh") === "true" || searchParams.get("nocache") === "true";
 
     const fetchFreshCustomers = async () => {
@@ -99,7 +98,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: error || "Unauthorized" }, { status: 401 });
     }
 
-    const targetOrgId = profile.organization_id || "b1ddf1e9-abc1-4ff4-90f5-3ac66913738a";
+    const targetOrgId = profile.organization_id;
+    if (!targetOrgId) {
+      return NextResponse.json({ error: "Organization not configured for this account" }, { status: 400 });
+    }
 
     const payload = await request.json().catch(() => null);
     if (!payload) {

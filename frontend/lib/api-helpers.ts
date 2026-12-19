@@ -38,6 +38,14 @@ export async function authenticateRequest(): Promise<
   // 2. Fall back to cookie-based session
   if (!user) {
     try {
+      const { cookies: nextCookies } = await import('next/headers')
+      const cookieStore = await nextCookies()
+      const allCookies = cookieStore.getAll()
+      const hasAuthCookie = allCookies.some(c => c.name.includes('auth-token') || c.name.startsWith('sb-'))
+      if (!hasAuthCookie) {
+        return { authenticated: false, user: null, profile: null, error: "Authentication required", supabase: null }
+      }
+
       supabase = await createClient()
       const authPromise = supabase.auth.getUser()
       const timeoutPromise = new Promise<{ data: { user: null }; error: Error }>((_, reject) =>
@@ -109,27 +117,17 @@ export async function authenticateRequest(): Promise<
     }
   }
 
-  // Auto-heal missing organization_id using admin client
+  // Auto-heal missing organization_id using admin client (always provision isolated org, never assign another tenant's org)
   if (!profile.organization_id) {
     try {
       const supabaseAdmin = getAdminClient()
-      const { data: existingOrg } = await supabaseAdmin
+      const orgName = `${profile.full_name || 'User'}'s Workspace`
+      const { data: newOrg } = await supabaseAdmin
         .from('organizations')
+        .insert({ name: orgName })
         .select('id')
-        .order('created_at', { ascending: true })
-        .limit(1)
-        .maybeSingle()
-      
-      let orgId = existingOrg?.id
-
-      if (!orgId) {
-        const { data: newOrg } = await supabaseAdmin
-          .from('organizations')
-          .insert({ name: 'Default Org' })
-          .select('id')
-          .single()
-        orgId = newOrg?.id
-      }
+        .single()
+      const orgId = newOrg?.id
 
       if (orgId) {
         const { error: updateErr } = await supabaseAdmin

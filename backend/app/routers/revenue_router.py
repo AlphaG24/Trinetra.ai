@@ -114,6 +114,48 @@ async def get_revenue_events(
     return {"events": res.data or [], "limit": limit, "offset": offset}
 
 
+async def _dispatch_customer_verified_receipt(updated_event: Dict[str, Any], business_id: str):
+    """After OWNER verifies payment, send official confirmation & receipt details to the customer."""
+    try:
+        meta = updated_event.get("metadata") or {}
+        caller_phone = meta.get("caller_phone")
+        if not caller_phone:
+            return
+        from app.services.whatsapp_receipt_verifier import WhatsAppReceiptVerifier
+        from app.services.integration_executor import IntegrationExecutor
+
+        amt = updated_event.get("won_amount") or updated_event.get("quoted_amount") or 0.0
+        utr = meta.get("utr_number")
+        utr_line = f"\n• UTR / Ref: *{utr}*" if utr else ""
+        receipt_id = str(updated_event.get("id", ""))[:8].upper()
+
+        tenant_wa_config = await WhatsAppReceiptVerifier.get_tenant_whatsapp_config(
+            business_id=business_id,
+            organization_id=updated_event.get("organization_id"),
+        )
+        msg = (
+            f"Namaste! 🙏\n\n"
+            f"✅ *Payment Verified & Confirmed*\n"
+            f"• Receipt No: *RCP-{receipt_id}*\n"
+            f"• Amount: *₹{float(amt):,.2f}*{utr_line}\n\n"
+            f"Aapka payment owner dwara verify kar diya gaya hai aur aapki booking/order confirm ho gaya hai. Dhanyavaad!"
+        )
+        executor = IntegrationExecutor()
+        await executor._send_whatsapp(
+            config=tenant_wa_config,
+            message=msg,
+            data={
+                "contact_phone": caller_phone,
+                "whatsapp_opt_in": True,
+                "user_id": business_id,
+                "organization_id": updated_event.get("organization_id"),
+                "event_type": "owner_verified_payment_receipt",
+            },
+        )
+    except Exception as e:
+        logger.warning(f"[RevenueRouter] Customer verified receipt dispatch note: {e}")
+
+
 @router.post("/confirm")
 async def confirm_deal_status(
     body: ConfirmDealRequest,
@@ -132,6 +174,8 @@ async def confirm_deal_status(
             confirmed_by="owner",
             actor_name="Dashboard Owner"
         )
+        if body.deal_status == "won" and updated:
+            await _dispatch_customer_verified_receipt(updated, business_id)
         return {"success": True, "event": updated}
     except PermissionError:
         raise HTTPException(status_code=404, detail="Revenue event not found or access denied")
@@ -242,7 +286,7 @@ async def submit_action_form(request: Request):
     business_id = verified["business_id"]
 
     try:
-        await RevenueService.confirm_deal(
+        updated = await RevenueService.confirm_deal(
             event_id=event_id,
             business_id=business_id,
             deal_status="won",
@@ -250,6 +294,8 @@ async def submit_action_form(request: Request):
             confirmed_by="owner",
             actor_name="Action Link (Confirmed Won)"
         )
+        if updated:
+            await _dispatch_customer_verified_receipt(updated, business_id)
         return HTMLResponse(content=f"""<!DOCTYPE html>
         <html><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Revenue Confirmed</title>
         <style>body{{background:#080010;color:#fff;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;padding:20px;text-align:center;}}

@@ -1,4 +1,4 @@
-# Trinetra AI — Master Cold Calling & Sales Execution Playbook
+# Vaakriti AI — Master Cold Calling & Sales Execution Playbook
 > **Permanent Knowledge Base & Field Guide for AI Voice Sales Executives**  
 > *Compiled from real-world B2B/B2C cold-calling masterclasses, live field calls (YouTube: Saad HOS, Prithvi B2B), and advanced objection-handling psychological frameworks (Instagram Sales Masters).*
 

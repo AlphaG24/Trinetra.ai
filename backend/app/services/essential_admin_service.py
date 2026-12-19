@@ -367,9 +367,23 @@ class EssentialAdminService:
         if not sanitized_updates:
             raise ValueError("No valid telephony pricing parameters provided.")
 
-        # Upsert configurations into system_configs / admin_settings table
+        # Upsert configurations into system_config (authoritative table) and clear PricingService cache immediately
         for k, v in sanitized_updates.items():
-            self.supabase.table("system_configs").upsert({"key": k, "value": v}).execute()
+            try:
+                self.supabase.table("system_config").upsert(
+                    {"config_key": k, "config_value": v},
+                    on_conflict="config_key"
+                ).execute()
+            except TypeError:
+                self.supabase.table("system_config").upsert(
+                    {"config_key": k, "config_value": v}
+                ).execute()
+
+        try:
+            from app.services.pricing_service import PricingService
+            PricingService(self.supabase).clear_cache()
+        except Exception:
+            pass
 
         audit_record = self.log_audit_trail(
             actor_user_id=admin_user_id,

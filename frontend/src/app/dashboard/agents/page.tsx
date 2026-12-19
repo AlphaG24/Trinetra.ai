@@ -74,12 +74,19 @@ export default function AgentsDashboardPage() {
         .eq('id', effectiveUser.id)
         .maybeSingle()
 
-      const { data: agentsData, error: agentsErr } = await supabase
+      let clientQuery = supabase
         .from('agents')
         .select('*')
-        .eq('user_id', effectiveUser.id)
         .neq('status', 'deleted')
         .order('created_at', { ascending: false })
+
+      if (profile?.organization_id) {
+        clientQuery = clientQuery.or(`organization_id.eq.${profile.organization_id},user_id.eq.${effectiveUser.id}`)
+      } else {
+        clientQuery = clientQuery.eq('user_id', effectiveUser.id)
+      }
+
+      const { data: agentsData, error: agentsErr } = await clientQuery
       if (!agentsErr && agentsData) {
         const mappedAgents = agentsData.map((agent: any) => {
           const rawName = agent.name || ''
@@ -228,7 +235,7 @@ export default function AgentsDashboardPage() {
 
                       <div className="mt-3 pt-2.5 border-t border-[var(--border)] relative z-10 space-y-1.5">
                         {(() => {
-                          const paidLimit = Number((agent as any).minutes_limit || (agent as any).config?.minutes_limit || authProfile?.paid_minutes_limit || 100)
+                          const paidLimit = Number((agent as any).config?.minutes_limit || (agent as any).minutes_limit || authProfile?.paid_minutes_limit || 1000)
                           const paidUsed = Number((agent as any).minutes_used ?? authProfile?.paid_minutes_used ?? 0)
                           const hasPaidQuota = (paidLimit > paidUsed) || authProfile?.plan_tier === 'enterprise'
                           return (

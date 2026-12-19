@@ -2,6 +2,12 @@ import sys
 import os
 import socket
 import logging
+from dotenv import load_dotenv
+
+# Ensure environment variables are loaded from backend/.env explicitly
+_backend_dir = os.path.dirname(os.path.abspath(__file__))
+load_dotenv(os.path.join(_backend_dir, ".env"))
+load_dotenv()
 
 # Force IPv4 socket connections to bypass broken ISP/NAT64 IPv6 routes causing 30s timeouts
 _orig_getaddrinfo = socket.getaddrinfo
@@ -18,7 +24,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from app.services.pii_scrubber import attach_pii_filter
 attach_pii_filter()
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from voice_router import (
     router as voice_router, telegram_router, agents_router, telephony_audio_stream, 
@@ -54,12 +60,18 @@ from app.services.observability_service import ObservabilityService
 
 app = FastAPI(title="Vaakriti API")
 
-# Configure CORS so Next.js can talk to this backend securely
+# Configure CORS so Next.js can talk to this backend securely (never wildcard '*' with credentials)
+_allowed_origins_raw = os.getenv(
+    "ALLOWED_ORIGINS",
+    "https://vaakriti.com,https://www.vaakriti.com,https://trinetraedu-ai.com,https://www.trinetraedu-ai.com,http://localhost:3000"
+)
+_allowed_origins = [o.strip() for o in _allowed_origins_raw.split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_allowed_origins,
     allow_credentials=True,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 
@@ -178,11 +190,14 @@ def read_root():
 
 
 @app.get("/api/debug-env")
-def debug_env():
+def debug_env(x_internal_secret: str | None = Header(default=None)):
+    expected = os.getenv("INTERNAL_ADMIN_SECRET", "").strip()
+    if not expected or x_internal_secret != expected:
+        raise HTTPException(status_code=403, detail="Forbidden")
     return {
-        "groq_api_key_len": len(os.environ.get("GROQ_API_KEY", "")),
-        "sarvam_api_key_len": len(os.environ.get("SARVAM_API_KEY", "")),
-        "google_api_key_len": len(os.environ.get("GOOGLE_API_KEY", "")),
-        "livekit_api_key_len": len(os.environ.get("LIVEKIT_API_KEY", "")),
-        "cwd": os.getcwd()
+        "status": "ok",
+        "groq_configured": bool(os.environ.get("GROQ_API_KEY")),
+        "sarvam_configured": bool(os.environ.get("SARVAM_API_KEY")),
+        "google_configured": bool(os.environ.get("GOOGLE_API_KEY")),
+        "livekit_configured": bool(os.environ.get("LIVEKIT_API_KEY")),
     }

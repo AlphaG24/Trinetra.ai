@@ -279,8 +279,8 @@ class UsageService:
             "is_paused": len(violations) > 0
         }
     
-    async def increment_minutes(self, agent_id: str, duration_seconds: int):
-        """Add call duration to agent's minutes used and debit wallet if plan quota is exceeded"""
+    async def increment_minutes(self, agent_id: str, duration_seconds: int, call_id: str | None = None):
+        """Add call duration to agent's minutes used and debit prepaid wallet for overage or pay-as-you-go usage."""
         import math
         minutes = max(1, math.ceil(duration_seconds / 60))
         
@@ -295,6 +295,17 @@ class UsageService:
             org_id = agent_res.data.get("organization_id")
             user_id = agent_res.data.get("user_id")
             db_limit = agent_res.data.get("minutes_limit", 0) or 0
+
+            # Resolve org_id from user profile if missing on agent row
+            if not org_id and user_id:
+                try:
+                    prof_res = await asyncio.to_thread(
+                        self.supabase.table("profiles").select("organization_id").eq("id", user_id).maybe_single().execute
+                    )
+                    if prof_res and prof_res.data:
+                        org_id = prof_res.data.get("organization_id")
+                except Exception:
+                    pass
 
             await asyncio.to_thread(
                 self.supabase.table("agents").update({
@@ -314,27 +325,63 @@ class UsageService:
                     logger.warning(f"[UsageService] Profile minutes sync notice: {pe}")
             logger.info(f"[UsageService] Incremented agent {agent_id} minutes_used: raw_duration={duration_seconds}s -> ceil_minutes={minutes}m | previous={current}m -> new={new_used}m written to DB")
 
-            # Check if this consumption exceeded plan quota and should debit prepaid wallet
-            if org_id and db_limit > 0 and new_used > db_limit:
-                surplus_minutes = min(minutes, new_used - db_limit)
-                if surplus_minutes > 0:
-                    try:
-                        from app.services.wallet_service import WalletService
-                        w_svc = WalletService(self.supabase)
-                        # ₹6.00 per surplus minute = 600 paisa/min
-                        debit_amount_paisa = surplus_minutes * 600
-                        wallet = w_svc.get_or_create_wallet(org_id)
+            # Debit prepaid wallet: either overage beyond bundled plan limit OR pure prepaid (db_limit == 0)
+            billable_minutes = 0
+            tx_type = "call_debit"
+            if db_limit > 0 and new_used > db_limit:
+                billable_minutes = min(minutes, new_used - db_limit)
+                tx_type = "overage_debit"
+            elif db_limit == 0:
+                billable_minutes = minutes
+                tx_type = "call_debit"
+
+            if org_id and billable_minutes > 0:
+                try:
+                    from app.services.wallet_service import WalletService
+                    w_svc = WalletService(self.supabase)
+                    # Dynamically read per-minute rate from admin-managed system_config (fallback 600 paisa / ₹6/min)
+                    rate_key = "overage_per_minute_paisa" if tx_type == "overage_debit" else "credit_per_minute_paisa"
+                    rate_paisa = await asyncio.to_thread(w_svc._get_system_config, rate_key, 600)
+                    if not isinstance(rate_paisa, int) or rate_paisa <= 0:
+                        rate_paisa = 600
+                    debit_amount_paisa = billable_minutes * rate_paisa
+                    ref_id = f"call_debit_{call_id}" if call_id else f"ovg_agent_{agent_id}_{int(duration_seconds)}"
+
+                    # Idempotency guard: avoid double-debiting the same call
+                    already_debited = False
+                    if call_id:
+                        try:
+                            existing_tx = await asyncio.to_thread(
+                                self.supabase.table("wallet_transactions")
+                                .select("id")
+                                .eq("organization_id", org_id)
+                                .eq("reference_id", ref_id)
+                                .limit(1)
+                                .execute
+                            )
+                            already_debited = bool(existing_tx and existing_tx.data)
+                        except Exception:
+                            already_debited = False
+
+                    if not already_debited:
+                        wallet = await asyncio.to_thread(w_svc.get_or_create_wallet, org_id)
                         if wallet.get("balance_paisa", 0) >= debit_amount_paisa:
-                            w_svc.debit_wallet(
+                            ok, status_msg, _ = await asyncio.to_thread(
+                                w_svc.debit_wallet,
                                 organization_id=org_id,
                                 amount_paisa=debit_amount_paisa,
-                                tx_type="overage_debit",
-                                reference_id=f"ovg_agent_{agent_id}_{int(duration_seconds)}",
-                                description=f"Plan overage deduction: {surplus_minutes} min(s) @ ₹6/min"
+                                tx_type=tx_type,
+                                reference_id=ref_id,
+                                description=f"Call usage deduction: {billable_minutes} min(s) @ ₹6/min"
                             )
-                            logger.info(f"[UsageService] Debited ₹{debit_amount_paisa/100:.2f} from prepaid wallet for {surplus_minutes} overage minute(s)")
-                    except Exception as deb_err:
-                        logger.warning(f"[UsageService] Wallet overage debit failed: {deb_err}")
+                            if ok:
+                                logger.info(f"[UsageService] Debited ₹{debit_amount_paisa/100:.2f} from prepaid wallet ({tx_type}) for {billable_minutes} min(s)")
+                            else:
+                                logger.warning(f"[UsageService] Wallet debit skipped ({status_msg}) for org {org_id}")
+                        else:
+                            logger.info(f"[UsageService] Prepaid wallet balance ({wallet.get('balance_paisa', 0)}p) < debit ({debit_amount_paisa}p) for org {org_id}; skipping auto-debit.")
+                except Exception as deb_err:
+                    logger.warning(f"[UsageService] Wallet debit failed: {deb_err}")
         
         # Check limits after increment (auto-pause only if all 3 tiers exhausted)
         await self.check_agent_minutes(agent_id)
